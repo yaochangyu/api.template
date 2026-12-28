@@ -67,3 +67,15 @@ Feature: 健康檢查
         Then 預期回應內容不包含 "SecretRedisPass_9527"
         Then 預期回應內容不包含 "127.0.0.1"
         Then 預期回應內容不包含 "Exception"
+
+    Scenario: 資料庫位址不回應且未設定 Connect Timeout 時相依服務可用在 5 秒內回傳 503
+        Given 測試伺服器連向不回應的資料庫位址
+        When 於 "5" 秒內完成 GET 請求至 "health/ready"
+        Then 預期得到 HttpStatusCode 為 "503"
+        Then 預期回傳內容中路徑 "$.status" 的"字串等於" "Unhealthy"
+        Then 預期回傳內容中路徑 "$.checks.sqlserver.status" 的"字串等於" "Unhealthy"
+        Then 預期回傳內容中路徑 "$.checks.redis.status" 的"字串等於" "Healthy"
+        Then 預期回應內容不包含 "SecretDbPass_9527"
+        Then 預期回應內容不包含 "127.0.0.1"
+        Then 預期回應內容不包含 "SecretMemberDb"
+        Then 預期回應內容不包含 "Exception"

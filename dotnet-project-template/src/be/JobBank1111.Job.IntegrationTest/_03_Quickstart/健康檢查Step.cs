@@ -1,3 +1,8 @@
+using System.Diagnostics;
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json.Nodes;
+using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Caching.StackExchangeRedis;
@@ -35,6 +40,41 @@ public class 健康檢查Step : Steps
         {
             [nameof(SYS_DATABASE_CONNECTION_STRING)] = UnreachableDb
         });
+    }
+
+    [Given(@"測試伺服器連向不回應的資料庫位址")]
+    public void Given測試伺服器連向不回應的資料庫位址()
+    {
+        var blackholeServer = new SilentTcpServer();
+        _disposables.Add(blackholeServer);
+
+        var connectionStringWithoutTimeout =
+            $"Server=127.0.0.1,{blackholeServer.Port};Database=SecretMemberDb;User Id=sa;Password=SecretDbPass_9527;TrustServerCertificate=True;";
+
+        CreateIsolatedClient(new Dictionary<string, string>
+        {
+            [nameof(SYS_DATABASE_CONNECTION_STRING)] = connectionStringWithoutTimeout
+        });
+    }
+
+    [When(@"於 ""(.*)"" 秒內完成 GET 請求至 ""(.*)""")]
+    public async Task When於秒內完成GET請求至(int maxSeconds, string url)
+    {
+        var client = this.ScenarioContext.GetHttpClient();
+        var stopwatch = Stopwatch.StartNew();
+        var httpResponse = await client.GetAsync(url);
+        stopwatch.Stop();
+
+        var responseBody = await httpResponse.Content.ReadAsStringAsync();
+        this.ScenarioContext.SetHttpResponse(httpResponse);
+        this.ScenarioContext.SetHttpResponseBody(responseBody);
+        this.ScenarioContext.SetHttpStatusCode(httpResponse.StatusCode);
+        if (!string.IsNullOrWhiteSpace(responseBody))
+        {
+            this.ScenarioContext.SetJsonNode(JsonNode.Parse(responseBody));
+        }
+
+        stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(maxSeconds));
     }
 
     [Given(@"測試伺服器健康檢查連不上 Redis")]
@@ -119,6 +159,68 @@ public class 健康檢查Step : Steps
             {
                 Environment.SetEnvironmentVariable(key, originalValue);
             }
+        }
+    }
+
+    private sealed class SilentTcpServer : IDisposable
+    {
+        private readonly TcpListener _listener;
+        private readonly CancellationTokenSource _cts = new();
+        private readonly List<TcpClient> _acceptedClients = [];
+        private readonly object _gate = new();
+
+        public SilentTcpServer()
+        {
+            _listener = new TcpListener(IPAddress.Loopback, 0);
+            _listener.Start();
+            Port = ((IPEndPoint)_listener.LocalEndpoint).Port;
+            _ = AcceptLoopAsync();
+        }
+
+        public int Port { get; }
+
+        private async Task AcceptLoopAsync()
+        {
+            while (!_cts.IsCancellationRequested)
+            {
+                try
+                {
+                    var client = await _listener.AcceptTcpClientAsync(_cts.Token);
+                    lock (_gate)
+                    {
+                        _acceptedClients.Add(client);
+                    }
+                }
+                catch (OperationCanceledException)
+                {
+                    break;
+                }
+                catch (ObjectDisposedException)
+                {
+                    break;
+                }
+                catch (SocketException)
+                {
+                    break;
+                }
+            }
+        }
+
+        public void Dispose()
+        {
+            _cts.Cancel();
+            _listener.Stop();
+            lock (_gate)
+            {
+                foreach (var client in _acceptedClients)
+                {
+                    client.Dispose();
+                }
+
+                _acceptedClients.Clear();
+            }
+
+            _cts.Dispose();
         }
     }
 }
