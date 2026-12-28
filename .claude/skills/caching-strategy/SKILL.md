@@ -84,7 +84,9 @@ product:list:category:electronics  # 分類商品列表
 **資料修改時立即移除相關快取鍵**。範本的 [ICacheProvider](../../../dotnet-project-template/src/be/JobBank1111.Infrastructure/Caching/ICacheProvider.cs) 與 `IDistributedCache` 只能依完整鍵移除，不支援萬用字元或標籤批次清除：
 ```csharp
 // cache 是 IDistributedCache；ICacheProvider.RemoveAsync 不接受 CancellationToken
-await cache.RemoveAsync(nameof(CacheKeys.MemberData), cancel);
+// 分頁鍵無法逐一列舉，改換版本讓所有分頁一次失效；寫法見 MemberRepository
+await cache.SetStringAsync($"{nameof(CacheKeys.MemberData)}:version", Guid.NewGuid().ToString("N"),
+    options, CancellationToken.None);
 ```
 
 ### 3. 版本控制

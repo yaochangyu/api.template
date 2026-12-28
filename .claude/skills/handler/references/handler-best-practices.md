@@ -83,7 +83,7 @@ if (stock < requestQuantity)
 {
     return Result.Failure<OrderResponse, Failure>(new Failure
     {
-        // 使用前先在 FailureCodeMapper 加對照（例如 409），否則回 500（#2）
+        // 範本對應 400；要回 409 時另外新增錯誤碼並加對照
         Code = nameof(FailureCode.InvalidOperation),
         Message = "庫存不足",
         TraceId = traceContextGetter.Get()?.TraceId

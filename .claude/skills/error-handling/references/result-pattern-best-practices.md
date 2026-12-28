@@ -35,7 +35,7 @@ if (result.IsFailure)
 var v = await validator.ValidateAsync(request, cancel);
 if (!v.IsValid)
 {
-    // 直接回 400：FailureCodeMapper 尚未對照 ValidationError（#2）
+    // 這裡還沒有 Result 可轉換，直接回 400（與 FailureCodeMapper 的 ValidationError 一致）
     return BadRequest(new Failure
     {
         Code = nameof(FailureCode.ValidationError),

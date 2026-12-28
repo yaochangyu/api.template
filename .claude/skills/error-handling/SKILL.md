@@ -57,7 +57,7 @@ public async Task<Result<TSuccess, Failure>> MethodAsync(...)
 
 本節是捕捉例外的唯一說明處。
 
-1. 只捕捉預期的例外（例如並行衝突、唯一鍵重複），轉成 `Failure` 並把原始例外放進 `Failure.Exception`。
+1. 只捕捉預期的例外（例如並行衝突、唯一鍵重複），轉成 `Failure` 並把原始例外放進 `Failure.Exception`。`Failure.Data` 會回傳給呼叫端，不放請求內容或資料庫查到的資料。
 2. 其他例外不捕捉（不寫 `catch (Exception)` 或空 `catch`），交給 [ExceptionHandlingMiddleware](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ExceptionHandlingMiddleware.cs)，由它記錄一次並回 500。
 3. 沒有全域處理的進入點（背景工作、程式啟動）可自行捕捉並記錄。
 4. 清理後以 `throw;` 原樣重拋可以；不在 `catch` 裡記錄後又重拋。
@@ -76,9 +76,13 @@ public async Task<Result<int, Failure>> InsertAsync(InsertMemberRequest request,
         return Result.Success<int, Failure>(await dbContext.SaveChangesAsync(cancel));
     }
     // 2601 / 2627 是 SQL Server 的唯一鍵重複錯誤碼；欄位必須有唯一索引才會發生
-    // 有多個唯一鍵（含主鍵）時，要再用索引名稱區分是哪一個
-    // PostgreSQL 改用：ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
-    catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+    // 主鍵重複也是 2627，所以要再比對索引名稱
+    // Email 唯一索引須命名為 UX_Member_Email；比對時保留單引號，因為訊息也會帶出重複的鍵值
+    // 英文與繁體中文登入成立；其他語言請在連線字串指定 Current Language=us_english
+    // PostgreSQL 改用：ex.InnerException is PostgresException
+    //   { SqlState: PostgresErrorCodes.UniqueViolation, ConstraintName: "UX_Member_Email" }
+    catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 } sql
+                                       && sql.Message.Contains("'UX_Member_Email'"))
     {
         return Result.Failure<int, Failure>(new Failure
         {

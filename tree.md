@@ -2,7 +2,7 @@
 ================================================================================
 
 說明：此結構為 git 追蹤的檔案清單（排除 bin/obj/.git 與未追蹤檔案）
-      總計 186 個檔案
+      總計 188 個檔案
       產生方式：git ls-files（2026-12-29 重產）
 
 api.template/
@@ -126,6 +126,8 @@ api.template/
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/TestController.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒Step.cs
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_02_Member/會員.feature
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_02_Member/會員Step.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.Management.sln
 ├── dotnet-project-template/src/be/JobBank1111.Job.Test/CacheProviderFactoryTest.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.Test/FailureCodeMapperTests.cs
