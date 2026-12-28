@@ -47,128 +47,9 @@
 
 ## Reqnroll C# 實作
 
-### 完整步驟定義
+通用步驟（初始化測試伺服器、準備 Header／Query／Body、發送請求、驗證狀態碼與回應、準備與驗證資料庫）已在 [BaseStep.cs](../../../../dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/BaseStep.cs)。功能專屬步驟參考 [飯粒Step.cs](../../../../dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒Step.cs)，可執行的情境參考 [飯粒.feature](../../../../dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature)。
 
-```csharp
-using Reqnroll;
-using System.Net;
-using System.Net.Http.Json;
-
-[Binding]
-public class MemberStepDefinitions
-{
-    private readonly HttpClient _httpClient;
-    private HttpResponseMessage _lastResponse;
-    private Dictionary<string, object> _lastResponseBody;
-    
-    public MemberStepDefinitions(HttpClient httpClient)
-    {
-        _httpClient = httpClient;
-    }
-    
-    // ========== Given (假設) ==========
-    
-    [Given("資料庫已初始化")]
-    public async Task GivenDatabaseInitialized()
-    {
-        // 初始化資料庫，建立表格
-        var response = await _httpClient.PostAsync(
-            "/api/v1/test/setup", 
-            null);
-        response.EnsureSuccessStatusCode();
-    }
-    
-    [Given("未有任何會員記錄")]
-    public async Task GivenNomembersExist()
-    {
-        // 清空會員表格
-        var response = await _httpClient.PostAsync(
-            "/api/v1/test/cleanup", 
-            null);
-        response.EnsureSuccessStatusCode();
-    }
-    
-    [Given("資料庫已存在 Email {0} 的會員")]
-    public async Task GivenMemberExistsWith(string email)
-    {
-        var request = new { Email = email, Name = "Existing User" };
-        var response = await _httpClient.PostAsJsonAsync(
-            "/api/v1/members",
-            request);
-        response.EnsureSuccessStatusCode();
-    }
-    
-    // ========== When (當) ==========
-    
-    [When("我使用 Email {0} 建立會員")]
-    public async Task WhenCreateMember(string email)
-    {
-        var request = new 
-        { 
-            Email = email, 
-            Name = "Test User" 
-        };
-        
-        _lastResponse = await _httpClient.PostAsJsonAsync(
-            "/api/v1/members",
-            request);
-    }
-    
-    [When("我使用無效 Email {0} 建立會員")]
-    public async Task WhenCreateMemberWithInvalidEmail(string email)
-    {
-        var request = new 
-        { 
-            Email = email, 
-            Name = "Test User" 
-        };
-        
-        _lastResponse = await _httpClient.PostAsJsonAsync(
-            "/api/v1/members",
-            request);
-    }
-    
-    // ========== Then (那麼) ==========
-    
-    [Then("應該返回 (\\d+) (.+)")]
-    public void ThenResponseStatus(int statusCode, string description)
-    {
-        Assert.Equal((HttpStatusCode)statusCode, _lastResponse.StatusCode);
-    }
-    
-    [Then("會員資訊已保存到資料庫")]
-    public async Task ThenMemberSavedToDatabase()
-    {
-        _lastResponse.EnsureSuccessStatusCode();
-        
-        var response = await _httpClient.GetAsync(
-            "/api/v1/members?email=user@example.com");
-        
-        response.EnsureSuccessStatusCode();
-        var content = await response.Content.ReadAsAsync<dynamic>();
-        Assert.NotNull(content);
-    }
-    
-    [Then("錯誤訊息包含 {0}")]
-    public async Task ThenErrorMessageContains(string text)
-    {
-        _lastResponseBody = await _lastResponse.Content
-            .ReadAsAsync<Dictionary<string, object>>();
-        
-        var message = _lastResponseBody["message"]?.ToString();
-        Assert.Contains(text, message);
-    }
-    
-    [Then("錯誤訊息包含驗證錯誤")]
-    public async Task ThenErrorMessageContainsValidationError()
-    {
-        _lastResponseBody = await _lastResponse.Content
-            .ReadAsAsync<Dictionary<string, object>>();
-        
-        Assert.NotNull(_lastResponseBody["data"]["errors"]);
-    }
-}
-```
+本頁的 Gherkin 是寫法示意，步驟文字、路由與狀態碼以範本程式為準；錯誤碼對應的狀態碼見 [FailureCodeMapper.cs](../../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/FailureCodeMapper.cs)。
 
 ## 情境設計最佳實踐
 
@@ -252,36 +133,6 @@ public class MemberStepDefinitions
   那麼應該返回 401
 ```
 
-## 常見步驟庫
-
-建立可重用的步驟定義：
-
-```csharp
-[Binding]
-public class CommonSteps
-{
-    private readonly HttpClient _client;
-    
-    [When(@"我 (\w+) (.+)")]
-    public async Task WhenMakeHttpRequest(string method, string path)
-    {
-        // 通用 HTTP 請求
-    }
-    
-    [Then(@"應該返回 (\d+)")]
-    public void ThenExpectStatus(int code)
-    {
-        // 通用狀態碼檢查
-    }
-    
-    [Then(@"回應包含 (\w+) 欄位")]
-    public void ThenResponseContainsField(string field)
-    {
-        // 通用欄位檢查
-    }
-}
-```
-
 ## 檢查清單
 
 撰寫 .feature 檔案時：
@@ -295,4 +146,4 @@ public class CommonSteps
 
 ---
 
-**相關文檔**: Docker Testcontainers 設定、sample.feature 範例
+**相關文檔**: [Docker Testcontainers 設定](./docker-testcontainers-setup.md)

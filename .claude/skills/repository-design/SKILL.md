@@ -52,18 +52,23 @@ Repository 設計指導技能，協助開發者根據業務需求選擇最合適
 
 ## 決策檢查清單
 
-**使用需求導向的判斷標準**：
-- [ ] 涉及 3 個以上資料表？
-- [ ] 需要交易一致性保證？
-- [ ] 業務邏輯複雜，需要多步驟協調？
-- [ ] 多個 API 端點共用此業務邏輯？
-- [ ] 未來可能擴展更多相關功能？
+本節是 Repository 劃分的唯一判斷標準。
 
-**如果 2 個以上為「是」，建議使用需求導向**
+**先看交易**：有多表寫入要一起成功或失敗（主表與其明細表除外）→ 一定用需求導向，放在同一個 Repository 方法（寫法見[交易管理](../ef-core/SKILL.md#4-交易管理)）。
+
+否則看下面四項，**2 個以上為「是」建議用需求導向**，不然用資料表導向：
+
+- [ ] 涉及 3 個以上資料表？
+- [ ] 業務邏輯需要多步驟協調？
+- [ ] 多個 API 端點共用此業務邏輯？
+- [ ] 預期會擴展更多相關功能？
+
+只隨主表存在的明細表（如 OrderItem）不另建 Repository，由主表的 Repository 處理。
+
+命名：資料表導向 `{TableName}Repository`；需求導向 `{BusinessDomain}Repository`。
 
 ## 參考文件
-- [Repository 設計哲學](./references/repository-design-philosophy.md)
-- [Repository Pattern 最佳實踐](./references/repository-pattern-best-practices.md) - 完整的 Repository Pattern 實作指南，包含 DDD、CQRS、常見反模式與實作範例
+- [Repository 實作規則](./references/repository-pattern-best-practices.md)
 
 ## 實作參考
 
@@ -72,7 +77,7 @@ Repository 設計指導技能，協助開發者根據業務需求選擇最合適
 **資料表導向（簡單操作）**：
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  JobBank1111.Job.WebAPI/Member/MemberRepository.cs
+  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberRepository.cs
 ```
 
-**需求導向（複雜業務）** - 敬請期待更多案例
+範本沒有需求導向的實例。範本的會員程式有部分寫法尚未符合指南，衝突時以指南與[審查標準](../../../CODING_STANDARDS.md)為準。

@@ -46,6 +46,8 @@ graph TD
 
 ## 檢查項目
 
+判定標準見 [CODING_STANDARDS.md](../../CODING_STANDARDS.md)。
+
 ### Repository 層
 - [ ] 是否使用 DbContextFactory
 - [ ] 是否使用 Result Pattern
@@ -55,28 +57,26 @@ graph TD
 
 ### Handler 層
 - [ ] 是否使用 Result Pattern
-- [ ] 是否保存原始例外
-- [ ] 是否記錄錯誤日誌（應該不要）
+- [ ] 是否捕捉例外、開交易或記錄日誌（都不應該）
 - [ ] 是否支援 CancellationToken
-- [ ] 交易管理是否正確
 
 ### Controller 層
 - [ ] 是否實作自動產生的介面（API First）
-- [ ] 是否使用 FailureCodeMapper
+- [ ] 是否使用 ToActionResult / ToFailureResult
 - [ ] 是否包含業務邏輯（不應該）
-- [ ] 日誌記錄是否適當
+- [ ] 是否記錄日誌（不應該）
 
 ### 錯誤處理
 - [ ] 是否統一使用 Result Pattern
 - [ ] Failure 物件是否包含 TraceId
-- [ ] 原始例外是否保存
+- [ ] 是否只捕捉預期例外並保存原始例外
 - [ ] 業務錯誤與系統錯誤是否分離
 
 ### EF Core 使用
 - [ ] 是否使用 DbContextFactory
 - [ ] 查詢是否使用 AsNoTracking
 - [ ] 是否有 N+1 查詢問題
-- [ ] 交易範圍是否合理
+- [ ] 多表寫入是否在同一個 Repository 方法內並由它負責交易
 
 ## 輸出報告範例
 
@@ -97,22 +97,22 @@ graph TD
 ✅ 使用 Result Pattern
 ✅ 支援 CancellationToken
 ❌ 發現問題：
-   - MemberHandler.CreateAsync 記錄錯誤日誌（應由 Middleware 處理）
-   - OrderHandler 未保存原始例外到 Failure.Exception
+   - MemberHandler.InsertAsync 記錄錯誤日誌（應由 Middleware 處理）
+   - OrderHandler 捕捉 Exception（應交給全域處理）
 
 【Controller 層】
 ✅ 實作自動產生的介面
-✅ 使用 FailureCodeMapper
+✅ 使用 ToActionResult
 ✅ 無業務邏輯
 
 【建議改善項目】
 1. 移除 Handler 層的錯誤日誌記錄
 2. 修正 N+1 查詢問題，使用 Include
 3. 為唯讀查詢加上 AsNoTracking
-4. 確保所有例外都保存到 Failure.Exception
+4. 移除 catch (Exception)；預期例外保存到 Failure.Exception
 
 【優先級】
-🔴 高：Handler 未保存例外（影響錯誤追蹤）
+🔴 高：Handler 捕捉所有例外（全域處理記錄不到）
 🟡 中：N+1 查詢問題（影響效能）
 🟢 低：未使用 AsNoTracking（效能優化）
 

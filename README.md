@@ -34,7 +34,7 @@ A comprehensive .NET WebAPI development template implementing **Clean Architectu
 
 4. **Verify API is running**
    ```bash
-   curl http://localhost:5000/api/health
+   curl http://localhost:9527/openapi/v1.json
    ```
 
 5. **Run tests**
@@ -99,7 +99,7 @@ HTTP Request
      ↓
 [ Handler Layer ]         # Business logic (MemberHandler.cs)
      ↓
-[ Repository Layer ]      # Data access abstraction (IMemberRepository)
+[ Repository Layer ]      # Data access abstraction (MemberRepository)
      ↓
 [ EF Core DbContext ]     # ORM implementation
      ↓
@@ -117,64 +117,16 @@ Choose the appropriate development approach based on your project stage (**must 
 | **API First** | API specification is finalized, auto-generate Controller | `MemberV1ControllerImpl.cs` |
 | **Code First** | Implement Controller directly without spec auto-generation | `MemberController.cs` |
 
-👉 Detailed decision logic: see [.claude/decision-framework.md](./.claude/decision-framework.md#api開發流程決策)
+👉 Detailed decision logic: see [.claude/decision-framework.md](./.claude/decision-framework.md#api-開發流程決策)
 
-#### 2. **Result Pattern (Unified Result Type)**
+#### 2. **Other Core Concepts**
 
-All API endpoints return a unified `Result<T>` structure:
+See the guides for usage and examples (Traditional Chinese):
 
-```csharp
-{
-  "isSuccess": true,
-  "data": { ... },
-  "failure": null,
-  "traceId": "550e8400-e29b-41d4-a716-446655440000"
-}
-```
-
-- **Benefits**: Unified error handling, complete trace context, automatic logging
-- **Implementation**: see [/error-handling SKILL](./.claude/skills/error-handling/SKILL.md)
-
-#### 3. **TraceContext (Request Tracing)**
-
-Every request automatically gets a unique TraceId that flows through the entire call chain:
-
-```csharp
-public class TraceContext
-{
-    public string TraceId { get; set; }  // Globally unique identifier
-    public string UserId { get; set; }   // Current user
-    public DateTime RequestTime { get; set; }
-}
-```
-
-Facilitates log aggregation, performance analysis, and fault diagnosis.
-
-#### 4. **Immutable Objects**
-
-Use C# record types and init properties to ensure objects cannot be modified after creation:
-
-```csharp
-public record MemberResponse(
-    int Id,
-    string Name,
-    string Email
-);
-```
-
-#### 5. **Async I/O**
-
-All database and network operations use async/await:
-
-```csharp
-public async Task<Result<MemberResponse>> GetMemberAsync(int id)
-{
-    var member = await _repository.GetByIdAsync(id);
-    return member != null 
-        ? Result.Ok(new MemberResponse(member.Id, member.Name, member.Email))
-        : Result.Fail<MemberResponse>("Member not found");
-}
-```
+- Result Pattern and error responses: [/error-handling SKILL](./.claude/skills/error-handling/SKILL.md)
+- TraceContext (request tracing): [TraceContext management](./.claude/skills/middleware/references/tracecontext-management.md)
+- Immutable objects and layering: [development rules](./.claude/development-rules.md)
+- Async I/O: [async guidance](./.claude/decision-framework.md#非同步優化)
 
 ## 🛠️ Development Workflow
 
@@ -230,6 +182,7 @@ Consult corresponding documentation based on your task:
 
 - **[CLAUDE.md](./CLAUDE.md)** — AI assistant behavior rules, plan management, advanced topics index
 - **[.claude/development-rules.md](./.claude/development-rules.md)** — Development rules and best practices
+- **[CODING_STANDARDS.md](./CODING_STANDARDS.md)** — Code review standards (Traditional Chinese)
 - **[dotnet-project-template/docs/development/reqnroll-best-practices.md](./dotnet-project-template/docs/development/reqnroll-best-practices.md)** — BDD/Gherkin testing guide
 
 ## 🔧 Common Commands
@@ -244,9 +197,9 @@ dotnet watch run --project src/be/JobBank1111.Job.WebAPI  # Hot reload mode
 dotnet test                                     # Execute all tests (unit + integration)
 dotnet test --filter FullyQualifiedName~Member # Run specific test
 
-# Database migrations (using EF Core)
-dotnet ef migrations add CreateMemberTable --project src/be/JobBank1111.Job.DB
-dotnet ef database update --project src/be/JobBank1111.Job.DB
+# Database migrations (via Taskfile; needs a design-time DbContext factory, not yet provided, see #3)
+task ef-migration-add MIGRATION_NAME=CreateMemberTable
+task ef-database-update
 
 # Docker
 docker-compose up -d                            # Start local development environment
@@ -270,7 +223,7 @@ docker-compose logs -f                          # View container logs
 - ❌ Mixing API First and Code First approaches
 - ❌ Skipping async/await (synchronous I/O blocks threads)
 - ❌ Writing business logic directly in Controllers (violates layering)
-- ❌ Mocking databases in integration tests (use real Docker containers)
+- ❌ Mocking databases in any test (use real Docker containers when a database is needed)
 
 ## 🏗️ Architecture Decision
 

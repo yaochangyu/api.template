@@ -45,7 +45,7 @@
 1. **實作功能** (Controller → Handler → Repository)
 2. **實作測試** (BDD + 單元測試)
 3. **手動更新 OpenAPI**
-   - 產生 NSwag 文件
+   - 比對 `/openapi/v1.json`
    - 人工審查和調整
 4. **文件維護責任**
    - API 改動 → 手動更新 OpenAPI
@@ -89,7 +89,7 @@
 |------|---------|---------|------|
 | **完整測試** | BDD + 單元測試 | 關鍵業務邏輯、公開 API | 中 |
 | **僅 BDD** | 整合測試（API 端點） | 快速驗證、端對端需求 | 低 |
-| **僅單元測試** | Handler / Repository 測試 | 複雜業務邏輯、內部服務 | 中 |
+| **僅單元測試** | 不碰資料庫的邏輯 | 複雜業務邏輯、內部服務 | 中 |
 | **無測試** | 文件 + 手動驗證 | 臨時代碼、原型開發 | 低 |
 
 ### 第 3 層：測試範圍
@@ -122,7 +122,7 @@
 - [ ] 需要文件化使用者故事
 
 **環境選擇**
-- [ ] Docker Testcontainers（優先）
+- [ ] Docker Testcontainers
   - 真實 SQL Server / Redis
   - 資料隔離
   - 環境一致性
@@ -132,25 +132,22 @@
 
 **禁止項目**
 - ❌ 直接測試 Controller 類
-- ❌ 使用 Mock 資料庫（除非無法使用 Docker）
+- ❌ 使用 Mock 資料庫
 - ❌ 跳過清理步驟（測試間資料污染）
 
 ### 單元測試
 
 **何時編寫**
-- [ ] Handler 中包含複雜業務邏輯
-- [ ] Repository 中有複雜的查詢
-- [ ] 涉及外部服務呼叫
+- [ ] 有複雜的計算、轉換或對照邏輯
 
 **測試對象**
-- ✅ Handler（業務邏輯、流程協調）
-- ✅ Repository（查詢邏輯、資料轉換）
+- ✅ 不碰資料庫的邏輯（計算、轉換、對照）
+- ❌ 需要資料庫的 Handler、Repository（放整合測試專案）
 - ❌ Controller（改用 BDD 測試）
 
 **替身策略**
-- [ ] DbContext → Mock（無法使用 Docker 時）
-- [ ] 外部服務 → Mock（如 HTTP 客戶端）
-- [ ] 資料庫查詢 → 優先用真實 DB（Testcontainers）
+
+見[測試替身規則](./skills/bdd-testing/SKILL.md#測試替身規則)。
 
 ---
 

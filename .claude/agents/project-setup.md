@@ -95,7 +95,7 @@ Agent: 📋 配置摘要：
     下一步建議：
     1. 執行 `task build` 建置專案
     2. 執行 `task api-dev` 啟動開發伺服器
-    3. 瀏覽 http://localhost:5000/scalar 查看 API 文件
+    3. 瀏覽 http://localhost:9527/openapi/v1.json 查看 API 文件
 ```
 
 ## 使用方式

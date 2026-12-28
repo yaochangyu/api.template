@@ -376,7 +376,7 @@ description: API 開發流程引導技能
 
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  src/JobBank1111.Job.WebAPI/Member/MemberController.cs
+  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberController.cs
 ```
 ```
 
