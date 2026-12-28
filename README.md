@@ -77,6 +77,11 @@ A comprehensive .NET WebAPI development template implementing **Clean Architectu
    dotnet test src/be/JobBank1111.Job.Management.sln   # Execute all unit and integration tests
    ```
 
+   From the repository root, run the full local/CI check suite (links, `-warnaserror` build, unit tests, vulnerability audit, integration tests, and quickstart):
+   ```bash
+   ./scripts/check.sh all   # or ./scripts/check.sh fast for quick checks without Docker
+   ```
+
 ## 📁 Directory Structure
 
 ```

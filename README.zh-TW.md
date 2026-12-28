@@ -77,6 +77,11 @@
    dotnet test src/be/JobBank1111.Job.Management.sln   # 執行所有單元與整合測試
    ```
 
+   於儲存庫根目錄執行本機與 CI 共用的完整檢查（連結、`-warnaserror` 編譯、單元測試、漏洞檢查、整合測試與 quickstart）：
+   ```bash
+   ./scripts/check.sh all   # 僅跑快速檢查（不需 Docker）可改用 ./scripts/check.sh fast
+   ```
+
 ## 📁 目錄結構
 
 ```

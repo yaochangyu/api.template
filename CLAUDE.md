@@ -12,6 +12,10 @@
 - [CODING_STANDARDS.md](./CODING_STANDARDS.md) — 程式審查標準（寫程式與審查時依此判定）
 - [decision-framework.md](./.claude/decision-framework.md) — 決策邏輯（特定工作流需要）
 
+## 本機與 CI 檢查
+
+於 repo 根目錄執行 `./scripts/check.sh all`（快速檢查用 `./scripts/check.sh fast`），與 `.github/workflows/ci.yml` 共用同一支檢查腳本。
+
 ## ⚠️ 安全性重要提醒（登入驗證）
 
 本範本**預設沒有內建登入驗證**：假登入（`Signin`）只在 `Development` 環境啟用；其他環境（含 `Production`）在加上真正的登入驗證前，對未標記 `AllowAnonymous` 的請求（含未知路徑）一律回傳 `401 Unauthorized`。  

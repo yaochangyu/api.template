@@ -2,7 +2,7 @@
 ================================================================================
 
 說明：此結構為 git 追蹤的檔案清單（排除 bin/obj/.git 與未追蹤檔案）
-      總計 211 個檔案
+      總計 215 個檔案
       產生方式：git -c core.quotepath=false ls-files（2026-12-29 重產）
 
 api.template/
@@ -73,6 +73,7 @@ api.template/
 ├── .claude/skills/webapi-real-testing/test/prompt.md
 ├── .claude/skills/webapi-real-testing/test/webapi-real-testing-test-plan.md
 ├── .claude/skills/webapi-real-testing/test/webapi-real-testing-test-report.md
+├── .github/workflows/ci.yml
 ├── .gitignore
 ├── CLAUDE.md
 ├── CODING_STANDARDS.md
@@ -91,6 +92,7 @@ api.template/
 ├── dotnet-project-template/env/.template-config.json
 ├── dotnet-project-template/env/local.env.example
 ├── dotnet-project-template/k8s/ns.yml
+├── dotnet-project-template/src/be/Directory.Packages.props
 ├── dotnet-project-template/src/be/JobBank1111.Infrastructure/Caching/CacheProviderFactory.cs
 ├── dotnet-project-template/src/be/JobBank1111.Infrastructure/Caching/ICacheProvider.cs
 ├── dotnet-project-template/src/be/JobBank1111.Infrastructure/Caching/MemoryCacheProvider.cs
@@ -128,7 +130,6 @@ api.template/
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/TestAssistant.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/TestAuthStartupFilter.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/TestServer.cs
-├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/Usings.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/TestController.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒Step.cs
@@ -215,5 +216,8 @@ api.template/
 ├── health-check/plan.md
 ├── health-check/report.md
 ├── health-check/risks-and-open-questions.md
+├── scripts/check.sh
+├── scripts/check_links.py
+├── scripts/verify-checks.sh
 ├── scripts/verify-quickstart.sh
 └── tree.md
