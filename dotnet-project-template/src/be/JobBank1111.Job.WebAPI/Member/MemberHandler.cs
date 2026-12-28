@@ -21,10 +21,8 @@ public class MemberHandler(
 
         var srcMember = queryResult.Value;
 
-        //前置條件檢查，可以用 Fluent Pattern 重構
-        var validateResult = Result.Success<Member, Failure>(srcMember);
-        validateResult = ValidateEmail(validateResult, request);
-        validateResult = ValidateName(validateResult, request);
+        //前置條件檢查
+        var validateResult = ValidateEmail(srcMember);
         if (validateResult.IsFailure)
         {
             return validateResult;
@@ -40,66 +38,21 @@ public class MemberHandler(
         return success;
     }
 
-    // 檢查是否有重複的 Email
-    private Result<Member, Failure>
-        ValidateEmail(Result<Member, Failure> previousResult,
-                      InsertMemberRequest dest)
+    // 檢查是否有重複的 Email：資料庫查得到就是重複，比對規則以資料庫定序為準
+    private Result<Member, Failure> ValidateEmail(Member src)
     {
-        if (previousResult.IsFailure)
-        {
-            return previousResult;
-        }
-
-        var src = previousResult.Value;
         if (src == null)
         {
             return Result.Success<Member, Failure>(src);
         }
 
         var traceContext = traceContextGetter.Get();
-        if (src.Email == dest.Email)
+        return Result.Failure<Member, Failure>(new Failure
         {
-            return Result.Failure<Member, Failure>(new Failure
-            {
-                Code = nameof(FailureCode.DuplicateEmail),
-                Message = "Email 重複",
-                Data = src,
-                TraceId = traceContext?.TraceId
-            });
-        }
-
-        return Result.Success<Member, Failure>(src);
-    }
-
-    // 檢查是否有重複的 Name
-    private Result<Member, Failure>
-        ValidateName(Result<Member, Failure> previousResult,
-                     InsertMemberRequest dest)
-    {
-        if (previousResult.IsFailure)
-        {
-            return previousResult;
-        }
-
-        var src = previousResult.Value;
-        if (src == null)
-        {
-            return Result.Success<Member, Failure>(src);
-        }
-
-        var traceContext = traceContextGetter.Get();
-        if (src.Name == dest.Name)
-        {
-            return Result.Failure<Member, Failure>(new Failure
-            {
-                Code = nameof(FailureCode.ValidationError),
-                Message = "Name 重複",
-                Data = src,
-                TraceId = traceContext?.TraceId
-            });
-        }
-
-        return Result.Success<Member, Failure>(src);
+            Code = nameof(FailureCode.DuplicateEmail),
+            Message = "Email 重複",
+            TraceId = traceContext?.TraceId
+        });
     }
 
     public async Task<Result<PaginatedList<GetMemberResponse>, Failure>>

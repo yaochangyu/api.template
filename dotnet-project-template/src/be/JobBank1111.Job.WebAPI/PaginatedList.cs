@@ -2,15 +2,15 @@
 
 public class PaginatedList<T>
 {
-    public List<T> Items { get; }
+    public List<T> Items { get; init; }
 
-    public int PageIndex { get; }
+    public int PageIndex { get; init; }
 
-    public int TotalPages { get; }
+    public int TotalPages { get; init; }
 
-    public bool HasPreviousPage => PageIndex > 1;
+    public bool HasPreviousPage => PageIndex > 0;
 
-    public bool HasNextPage => PageIndex < TotalPages;
+    public bool HasNextPage => PageIndex + 1 < TotalPages;
 
     public PaginatedList()
     {

@@ -30,13 +30,19 @@ public static class PagingHeaders
 
     public static bool GetNoCache(this HttpRequest request, bool defaultValue = false)
     {
-        if (request.Headers.TryGetValue(CacheControlHeaderName, out var value)
-            && bool.TryParse(value.FirstOrDefault(), out var noCache))
+        if (request.Headers.TryGetValue(CacheControlHeaderName, out var value) == false)
         {
-            return noCache;
+            return defaultValue;
         }
 
-        return defaultValue;
+        // 標準寫法 no-cache（可能與其他指示詞以逗號並列）
+        var directives = value.ToString().Split(',', StringSplitOptions.TrimEntries);
+        if (directives.Contains("no-cache", StringComparer.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return bool.TryParse(value.FirstOrDefault(), out var noCache) ? noCache : defaultValue;
     }
 
     private static int TryParseInt(HttpRequest request, string headerName, int defaultValue)

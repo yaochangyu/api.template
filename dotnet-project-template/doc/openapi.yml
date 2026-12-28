@@ -81,7 +81,7 @@ paths:
         Paging is controlled by request headers:
         - **x-page-index**: page index (default 0)
         - **x-page-size**: page size (default 10)
-        - **cache-control**: set to `true` to bypass cache
+        - **cache-control**: set to `true` or `no-cache` to bypass cache
       operationId: GetMemberOffsetV1
       responses:
         '200':

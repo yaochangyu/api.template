@@ -9,7 +9,10 @@ public static class FailureCodeMapper
         [nameof(FailureCode.Unauthorized)] = HttpStatusCode.Unauthorized,
         [nameof(FailureCode.DbError)] = HttpStatusCode.InternalServerError,
         [nameof(FailureCode.DuplicateEmail)] = HttpStatusCode.Conflict,
-        [nameof(FailureCode.DbConcurrency)] = HttpStatusCode.Conflict
+        [nameof(FailureCode.DbConcurrency)] = HttpStatusCode.Conflict,
+        [nameof(FailureCode.ValidationError)] = HttpStatusCode.BadRequest,
+        [nameof(FailureCode.InvalidOperation)] = HttpStatusCode.BadRequest,
+        [nameof(FailureCode.Timeout)] = HttpStatusCode.GatewayTimeout
     };
 
     public static HttpStatusCode GetHttpStatusCode(string failureCode)
