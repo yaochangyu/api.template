@@ -1,6 +1,6 @@
 # 程式審查標準
 
-適用於 .NET Web API（Controller → Handler → Repository、EF Core）。其他專案以固定路徑引用本頁：`CODING_STANDARDS.md`，建議固定到某個 commit，避免規則變動影響引用方。
+適用於 .NET Web API（Controller → Handler → Repository、EF Core）。其他專案以固定路徑引用本頁：`CODING_STANDARDS.md`，並在審查報告記下當時的 commit，之後才查得到依據哪一版判斷。
 
 用法：審查者看 diff 與判定所需的相關檔案（L、V 類與 M4 另看變更說明），逐條判定「符合／不符合／不適用」；仍缺資訊時標「無法判定」並寫出缺什麼。回報時引用編號。寫法與範例在各節的「細節」連結，本頁不重複。
 

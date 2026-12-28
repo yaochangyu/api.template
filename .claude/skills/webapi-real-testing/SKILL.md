@@ -1357,7 +1357,7 @@ Given 調用端已準備 Body 參數(Json)
 
 #### 建立假端點(模擬外部 API)
 ```gherkin
-Given 建立假端點,HttpMethod = "POST"，URL = "/external/api/notify"，StatusCode = "200"，ResponseContent =
+Given 建立假端點，HttpMethod = "POST"，URL = "/external/api/notify"，StatusCode = "200"，ResponseContent =
 """
 {
   "success": true
