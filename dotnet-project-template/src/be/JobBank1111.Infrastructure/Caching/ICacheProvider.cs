@@ -2,16 +2,18 @@
 
 public interface ICacheProvider
 {
-    Task<bool> ExistsAsync(string key);
+    Task<bool> ExistsAsync(string key, CancellationToken cancel = default);
 
-    Task<T?> GetAsync<T>(string key);
+    Task<T?> GetAsync<T>(string key, CancellationToken cancel = default);
 
-    Task RemoveAsync(string key);
+    Task RemoveAsync(string key, CancellationToken cancel = default);
 
     Task SetAsync<T>(string key,
                      T value,
-                     CacheProviderOptions options);
+                     CacheProviderOptions options,
+                     CancellationToken cancel = default);
 
     Task SetAsync<T>(string key,
-                     T value);
+                     T value,
+                     CancellationToken cancel = default);
 }

@@ -15,7 +15,7 @@ public record EnvironmentVariableBase<T>
         {
             rawValue = Environment.GetEnvironmentVariable(this.KeyName);
         }
-        catch
+        catch (System.Security.SecurityException)
         {
             rawValue = null;
         }

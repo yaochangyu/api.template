@@ -1,6 +1,5 @@
 ﻿using System.Text;
 using System.Text.Json;
-using System.Text.Json.Nodes;
 using CSharpFunctionalExtensions;
 using JobBank1111.Infrastructure;
 using JobBank1111.Infrastructure.TraceContext;
@@ -28,7 +27,7 @@ public class MemberRepository(
     private const string PagesVersionKey = $"{nameof(CacheKeys.MemberData)}:version";
     private static readonly TimeSpan PagesTtl = TimeSpan.FromMinutes(5); //最好從組態設定讀取
 
-    public async Task<Result<int, Failure>> InsertAsync(InsertMemberRequest request,
+    public async Task<Result<Member, Failure>> InsertAsync(InsertMemberRequest request,
         CancellationToken cancel = default)
     {
         try
@@ -48,10 +47,20 @@ public class MemberRepository(
                 ChangedAt = now,
                 ChangedBy = userId
             };
-            var entityEntry = dbContext.Members.Add(toDb);
-            var affectedRows = await dbContext.SaveChangesAsync(cancel);
+            dbContext.Members.Add(toDb);
+            await dbContext.SaveChangesAsync(cancel);
             await InvalidatePagesAsync();
-            return Result.Success<int, Failure>(affectedRows);
+            return Result.Success<Member, Failure>(new Member
+            {
+                Id = toDb.Id,
+                Name = toDb.Name,
+                Age = toDb.Age,
+                Email = toDb.Email,
+                CreatedAt = toDb.CreatedAt,
+                CreatedBy = toDb.CreatedBy,
+                ChangedAt = toDb.ChangedAt,
+                ChangedBy = toDb.ChangedBy
+            });
         }
         catch (DbUpdateConcurrencyException ex)
         {
@@ -61,9 +70,9 @@ public class MemberRepository(
                 Code = nameof(FailureCode.DbConcurrency),
                 Message = "資料衝突，請稍後再試",
                 Exception = ex,
-                TraceId = traceContext.TraceId
+                TraceId = traceContext?.TraceId
             };
-            return Result.Failure<int, Failure>(failure);
+            return Result.Failure<Member, Failure>(failure);
         }
         catch (DbUpdateException ex) when (IsEmailUniqueViolation(ex))
         {
@@ -73,9 +82,9 @@ public class MemberRepository(
                 Code = nameof(FailureCode.DuplicateEmail),
                 Message = "Email 重複",
                 Exception = ex,
-                TraceId = traceContext.TraceId
+                TraceId = traceContext?.TraceId
             };
-            return Result.Failure<int, Failure>(failure);
+            return Result.Failure<Member, Failure>(failure);
         }
     }
 
@@ -173,27 +182,11 @@ public class MemberRepository(
 
     public async Task<Result<CursorPaginatedList<GetMemberResponse>, Failure>>
         GetMembersCursorAsync(int pageSize,
-            string nextPageToken,
-            bool noCache = true,
+            long lastSequenceId,
             CancellationToken cancel = default)
     {
-        if (TryDecodePageToken(nextPageToken, out var lastSequenceId) == false)
-        {
-            var failure = new Failure
-            {
-                Code = nameof(FailureCode.ValidationError),
-                Message = "下一頁令牌格式錯誤",
-                TraceId = contextGetter.Get().TraceId
-            };
-            return Result.Failure<CursorPaginatedList<GetMemberResponse>, Failure>(failure);
-        }
-
-        // if (noCache) 永遠撈新的資料
-        // else 撈快取的資料
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancel);
-        var query = dbContext.Members
-            .Select(p => p)
-            .AsNoTracking();
+        var query = dbContext.Members.AsNoTracking();
         if (lastSequenceId > 0)
         {
             query = query.Where(p => p.SequenceId > lastSequenceId);
@@ -217,7 +210,7 @@ public class MemberRepository(
         var hasNextPage = results.Count > pageSize;
 
         // 最後一頁不回傳令牌
-        nextPageToken = null;
+        string? nextPageToken = null;
 
         if (hasNextPage)
         {
@@ -241,30 +234,5 @@ public class MemberRepository(
     {
         var json = JsonSerializer.Serialize(new { lastSequenceId });
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
-    }
-
-    // 取出下一頁令牌中的 SequenceId；沒有令牌代表第一頁，格式錯誤回傳 false
-    private static bool TryDecodePageToken(string nextToken, out long lastSequenceId)
-    {
-        lastSequenceId = 0;
-        if (string.IsNullOrEmpty(nextToken))
-        {
-            return true;
-        }
-
-        try
-        {
-            var json = Encoding.UTF8.GetString(Convert.FromBase64String(nextToken));
-            return JsonNode.Parse(json) is JsonObject jsonObject
-                   && jsonObject["lastSequenceId"] is JsonValue value
-                   && value.TryGetValue(out lastSequenceId)
-                   && lastSequenceId > 0;
-        }
-        // ArgumentException：重複的屬性名稱；InvalidOperationException：屬性名稱含不成對的代理字元
-        catch (Exception ex) when (ex is FormatException or JsonException or ArgumentException
-                                       or InvalidOperationException)
-        {
-            return false;
-        }
     }
 }

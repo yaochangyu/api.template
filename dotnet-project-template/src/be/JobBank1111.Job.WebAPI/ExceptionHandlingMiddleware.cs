@@ -29,6 +29,11 @@ public class ExceptionHandlingMiddleware
         {
             await _next(context);
         }
+        catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
+        {
+            // 用戶端主動中斷連線，非系統錯誤（L6）
+            context.Response.StatusCode = 499;
+        }
         catch (Exception ex)
         {
             await HandleExceptionAsync(context, ex);
@@ -40,7 +45,7 @@ public class ExceptionHandlingMiddleware
         var traceContext = GetTraceContext(context);
         
         // 擷取請求資訊用於日誌記錄
-        var requestInfo = await RequestInfoExtractor.ExtractRequestInfoAsync(context, _jsonOptions);
+        var requestInfo = RequestInfoExtractor.ExtractRequestInfo(context);
         
         // 記錄未處理的例外，包含所有請求資訊
         _logger.LogError(exception,
@@ -61,7 +66,7 @@ public class ExceptionHandlingMiddleware
         context.Response.StatusCode = (int)HttpStatusCode.InternalServerError;
         
         var jsonResponse = JsonSerializer.Serialize(failure, _jsonOptions);
-        await context.Response.WriteAsync(jsonResponse);
+        await context.Response.WriteAsync(jsonResponse, context.RequestAborted);
     }
 
     private TraceContext GetTraceContext(HttpContext context)
@@ -88,11 +93,13 @@ public class ExceptionHandlingMiddleware
             Message = message,
             TraceId = traceContext.TraceId,
             Exception = exception,
-            Data = new
-            {
-                ExceptionType = exception.GetType().Name,
-                Timestamp = DateTimeOffset.UtcNow
-            }
+            Data = _environment.IsDevelopment()
+                ? new
+                {
+                    ExceptionType = exception.GetType().Name,
+                    Timestamp = DateTimeOffset.UtcNow
+                }
+                : null
         };
     }
 

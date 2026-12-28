@@ -2,6 +2,7 @@
 using JobBank1111.Infrastructure.TraceContext;
 using JobBank1111.Job.DB;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 
@@ -30,25 +31,36 @@ public static class ServiceCollectionExtension
         {
             var environment = provider.GetService<SYS_DATABASE_CONNECTION_STRING>();
             var connectionString = environment.Value;
+            var isDevelopment = provider.GetService<IHostEnvironment>()?.IsDevelopment() == true;
+
             builder.UseSqlServer(connectionString)
                 .UseLoggerFactory(provider.GetService<ILoggerFactory>())
-                .EnableSensitiveDataLogging()
-                ;
+                // 抑制 EF Core 自記 SaveChangesFailed / QueryIterationFailed / CommandError，避免重複記 Error 或外洩唯一鍵衝突值；
+                // 未預期 DB 例外仍由 ExceptionHandlingMiddleware 統一記錄一次 Error
+                .ConfigureWarnings(w => w.Ignore(
+                    CoreEventId.SaveChangesFailed,
+                    CoreEventId.QueryIterationFailed,
+                    RelationalEventId.CommandError));
+
+            if (isDevelopment)
+            {
+                builder.EnableSensitiveDataLogging();
+            }
         });
     }
 
     public static IHttpClientBuilder AddExternalApiHttpClient(this IServiceCollection services)
     {
+        services.AddTransient<TraceIdDelegatingHandler>();
+
         return services.AddHttpClient("externalApi",
                                       (provider,
                                        client) =>
                                       {
-                                          var traceContext = provider.GetService<TraceContext>();
-                                          var externalApi = provider.GetService<EXTERNAL_API>();
-                                          var traceId = traceContext.TraceId;
+                                          var externalApi = provider.GetRequiredService<EXTERNAL_API>();
                                           client.BaseAddress = new Uri(externalApi.Value);
-                                          client.DefaultRequestHeaders.Add(SysHeaderNames.TraceId, traceId);
                                       })
+            .AddHttpMessageHandler<TraceIdDelegatingHandler>()
             .ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler
             {
                 // 改成 true，會快取 Cookie
@@ -60,6 +72,7 @@ public static class ServiceCollectionExtension
     {
         services.AddSingleton<SYS_DATABASE_CONNECTION_STRING>();
         services.AddSingleton<SYS_REDIS_URL>();
+        services.AddSingleton<EXTERNAL_API>();
         return services;
     }
 

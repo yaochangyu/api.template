@@ -163,6 +163,11 @@ See the guides for usage and examples (Traditional Chinese):
 - Immutable objects and layering: [development rules](./.claude/development-rules.md)
 - Async I/O: [async guidance](./.claude/decision-framework.md#非同步優化)
 
+#### 3. **Authentication (Not Built-in)**
+
+- This template has **no built-in authentication**: fake sign-in (`Signin`) is only active in the `Development` environment; in all other environments (such as `Production`), requests return `401 Unauthorized` until real authentication is added (endpoints marked with `AllowAnonymous`, such as `/health/live` and `/health/ready`, are excluded).
+- **Where to replace**: replace `Signin` in [`TraceContextMiddleware.cs`](./dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs) with your real authentication mechanism (e.g., JWT Bearer or Cookie Authentication) before deploying to production.
+
 ## 🛠️ Development Workflow
 
 ### Typical API Endpoint Implementation Flow

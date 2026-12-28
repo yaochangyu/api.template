@@ -11,7 +11,6 @@ public class MemberHandler(
         InsertAsync(InsertMemberRequest request,
                     CancellationToken cancel = default)
     {
-        var traceContext = traceContextGetter.Get();
         var queryResult = await repository.QueryEmailAsync(request.Email, cancel);
         if (queryResult.IsFailure)
         {
@@ -27,14 +26,7 @@ public class MemberHandler(
             return validateResult;
         }
 
-        var insertResult = await repository.InsertAsync(request, cancel);
-        if (insertResult.IsFailure)
-        {
-            return Result.Failure<Member, Failure>(insertResult.Error);
-        }
-
-        var success = Result.Success<Member, Failure>(srcMember);
-        return success;
+        return await repository.InsertAsync(request, cancel);
     }
 
     // 檢查是否有重複的 Email：資料庫查得到就是重複，比對規則以資料庫定序為準
@@ -62,9 +54,9 @@ public class MemberHandler(
     }
 
     public async Task<Result<CursorPaginatedList<GetMemberResponse>, Failure>>
-        GetMembersCursorAsync(int pageSize, string nextPageToken, bool noCache = true, CancellationToken cancel = default)
+        GetMembersCursorAsync(int pageSize, long lastSequenceId, CancellationToken cancel = default)
     {
-        var result = await repository.GetMembersCursorAsync(pageSize, nextPageToken, noCache, cancel);
+        var result = await repository.GetMembersCursorAsync(pageSize, lastSequenceId, cancel);
         return result;
     }
 }

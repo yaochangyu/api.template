@@ -16,7 +16,7 @@ namespace JobBank1111.Job.Contract
         /// This endpoint retrieves members using cursor pagination (v1).
         /// 
         /// Paging is controlled by request headers:
-        /// - **x-page-size**: page size (default 10)
+        /// - **x-page-size**: page size (default 10, min 1, max 100)
         /// - **x-next-page-token**: the token for the next page of results
         /// </remarks>
         /// <returns>
@@ -30,6 +30,10 @@ namespace JobBank1111.Job.Contract
         /// <term>200</term>
         /// <description>OK</description>
         /// </item>
+        /// <item>
+        /// <term>400</term>
+        /// <description>Bad Request (invalid paging parameters or token)</description>
+        /// </item>
         /// </list>
         /// </returns>
         [Headers("Accept: text/plain, application/json, text/json")]
@@ -40,9 +44,9 @@ namespace JobBank1111.Job.Contract
         /// This endpoint retrieves members using offset pagination (v1).
         /// 
         /// Paging is controlled by request headers:
-        /// - **x-page-index**: page index (default 0)
-        /// - **x-page-size**: page size (default 10)
-        /// - **cache-control**: set to `true` to bypass cache
+        /// - **x-page-index**: page index (default 0, min 0)
+        /// - **x-page-size**: page size (default 10, min 1, max 100)
+        /// - **cache-control**: set to `true` or `no-cache` to bypass cache
         /// </remarks>
         /// <returns>
         /// A <see cref="Task"/> representing the <see cref="IApiResponse"/> instance containing the result:
@@ -54,6 +58,10 @@ namespace JobBank1111.Job.Contract
         /// <item>
         /// <term>200</term>
         /// <description>OK</description>
+        /// </item>
+        /// <item>
+        /// <term>400</term>
+        /// <description>Bad Request (invalid paging parameters or offset overflow)</description>
         /// </item>
         /// </list>
         /// </returns>
@@ -73,6 +81,14 @@ namespace JobBank1111.Job.Contract
         /// <item>
         /// <term>200</term>
         /// <description>OK</description>
+        /// </item>
+        /// <item>
+        /// <term>400</term>
+        /// <description>Bad Request (validation error)</description>
+        /// </item>
+        /// <item>
+        /// <term>409</term>
+        /// <description>Conflict (duplicate email)</description>
         /// </item>
         /// </list>
         /// </returns>
@@ -222,8 +238,17 @@ namespace JobBank1111.Job.Contract
         [JsonPropertyName("code")]
         public string Code { get; set; }
 
-        [JsonPropertyName("reason")]
-        public string Reason { get; set; }
+        [JsonPropertyName("message")]
+        public string Message { get; set; }
+
+        [JsonPropertyName("data")]
+        public object Data { get; set; }
+
+        [JsonPropertyName("traceId")]
+        public string TraceId { get; set; }
+
+        [JsonPropertyName("details")]
+        public ICollection<Failure> Details { get; set; }
 
     }
 

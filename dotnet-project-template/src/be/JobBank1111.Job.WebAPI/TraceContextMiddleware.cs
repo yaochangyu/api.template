@@ -1,45 +1,50 @@
 ﻿using System.Security.Claims;
 using JobBank1111.Infrastructure.TraceContext;
+using Microsoft.AspNetCore.Authorization;
 
 namespace JobBank1111.Job.WebAPI;
 
-public class TraceContextMiddleware
+public class TraceContextMiddleware(RequestDelegate next, IHostEnvironment environment)
 {
-    private readonly RequestDelegate _next;
-
-    public TraceContextMiddleware(RequestDelegate next)
-    {
-        this._next = next;
-    }
-
     public async Task Invoke(HttpContext httpContext, ILogger<TraceContextMiddleware> logger)
     {
         var traceId = httpContext.Request.Headers[SysHeaderNames.TraceId].FirstOrDefault();
 
-        //// 若調用端沒有傳入 traceId，則產生一個新的 traceId
+        // 若調用端沒有傳入 traceId，則使用請求追蹤識別碼
         if (string.IsNullOrWhiteSpace(traceId))
         {
             traceId = httpContext.TraceIdentifier;
         }
 
-        // 模擬登入
-        Signin(httpContext);
+        // 先寫入回應標頭，確保 401 等提前結束的回應也帶有 TraceId
+        httpContext.Response.Headers.TryAdd(SysHeaderNames.TraceId, traceId);
 
-        if (httpContext.User.Identity.IsAuthenticated == false)
+        // 範本沒有內建登入驗證：假登入只在 Development 環境啟用；
+        // 上線前請在此處替換為真實的驗證機制（如 JWT Bearer / Cookie Authentication）
+        if (environment.IsDevelopment())
+        {
+            Signin(httpContext);
+        }
+
+        var allowAnonymous = httpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() != null;
+        if (!allowAnonymous && httpContext.User.Identity?.IsAuthenticated != true)
         {
             httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
             await httpContext.Response.WriteAsJsonAsync(new Failure
             {
                 Code = nameof(FailureCode.Unauthorized),
                 Message = "not login",
-            });
+                TraceId = traceId
+            }, httpContext.RequestAborted);
             return;
         }
 
-        var userId = httpContext.User.Identity.Name;
+        var userId = httpContext.User.Identity?.IsAuthenticated == true
+            ? httpContext.User.Identity.Name ?? "anonymous"
+            : "anonymous";
 
         // 寫入 trace context 到 object context setter
-        var contextSetter = httpContext.RequestServices.GetService<IContextSetter<TraceContext>>();
+        var contextSetter = httpContext.RequestServices.GetRequiredService<IContextSetter<TraceContext>>();
         contextSetter.Set(new TraceContext
         {
             TraceId = traceId,
@@ -50,12 +55,7 @@ public class TraceContextMiddleware
         using var _ = logger.BeginScope("{Location},{TraceId},{UserId}",
                                         "TW", traceId, userId);
 
-        // 附加 traceId 到 response header 中
-        var contextGetter = httpContext.RequestServices.GetRequiredService<IContextGetter<TraceContext>>();
-        var traceContext = contextGetter.Get();
-        httpContext.Response.Headers.TryAdd(SysHeaderNames.TraceId, traceContext.TraceId);
-
-        await this._next.Invoke(httpContext);
+        await next.Invoke(httpContext);
     }
 
     /// <summary>

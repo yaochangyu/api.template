@@ -15,9 +15,9 @@ public class RedisCacheProvider : ICacheProvider
         this._options = options;
     }
 
-    public async Task<T?> GetAsync<T>(string key)
+    public async Task<T?> GetAsync<T>(string key, CancellationToken cancel = default)
     {
-        var jsonData = await this._distributedCache.GetStringAsync(key);
+        var jsonData = await this._distributedCache.GetStringAsync(key, cancel);
         if (string.IsNullOrEmpty(jsonData))
         {
             return default;
@@ -28,7 +28,8 @@ public class RedisCacheProvider : ICacheProvider
 
     public async Task SetAsync<T>(string key,
                                   T value,
-                                  CacheProviderOptions options)
+                                  CacheProviderOptions options,
+                                  CancellationToken cancel = default)
     {
         var distributedOptions = new DistributedCacheEntryOptions();
 
@@ -43,23 +44,24 @@ public class RedisCacheProvider : ICacheProvider
         }
 
         var jsonData = JsonSerializer.Serialize(value);
-        await this._distributedCache.SetStringAsync(key, jsonData, distributedOptions);
+        await this._distributedCache.SetStringAsync(key, jsonData, distributedOptions, cancel);
     }
 
     public Task SetAsync<T>(string key,
-                            T value)
+                            T value,
+                            CancellationToken cancel = default)
     {
-        return this.SetAsync(key, value, this._options);
+        return this.SetAsync(key, value, this._options, cancel);
     }
 
-    public async Task RemoveAsync(string key)
+    public async Task RemoveAsync(string key, CancellationToken cancel = default)
     {
-        await this._distributedCache.RemoveAsync(key);
+        await this._distributedCache.RemoveAsync(key, cancel);
     }
 
-    public async Task<bool> ExistsAsync(string key)
+    public async Task<bool> ExistsAsync(string key, CancellationToken cancel = default)
     {
-        var value = await this._distributedCache.GetStringAsync(key);
+        var value = await this._distributedCache.GetStringAsync(key, cancel);
         return !string.IsNullOrEmpty(value);
     }
 }

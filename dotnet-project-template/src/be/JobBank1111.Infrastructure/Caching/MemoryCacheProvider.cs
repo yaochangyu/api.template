@@ -14,7 +14,7 @@ public class MemoryCacheProvider : ICacheProvider
         this._options = options;
     }
 
-    public Task<T?> GetAsync<T>(string key)
+    public Task<T?> GetAsync<T>(string key, CancellationToken cancel = default)
     {
         this._memoryCache.TryGetValue(key, out T? value);
         return Task.FromResult(value);
@@ -22,7 +22,8 @@ public class MemoryCacheProvider : ICacheProvider
 
     public Task SetAsync<T>(string key,
                             T value,
-                            CacheProviderOptions options)
+                            CacheProviderOptions options,
+                            CancellationToken cancel = default)
     {
         var cacheOptions = new MemoryCacheEntryOptions();
 
@@ -41,18 +42,19 @@ public class MemoryCacheProvider : ICacheProvider
     }
 
     public Task SetAsync<T>(string key,
-                            T value)
+                            T value,
+                            CancellationToken cancel = default)
     {
-        return this.SetAsync(key, value, this._options);
+        return this.SetAsync(key, value, this._options, cancel);
     }
 
-    public Task RemoveAsync(string key)
+    public Task RemoveAsync(string key, CancellationToken cancel = default)
     {
         this._memoryCache.Remove(key);
         return Task.CompletedTask;
     }
 
-    public Task<bool> ExistsAsync(string key)
+    public Task<bool> ExistsAsync(string key, CancellationToken cancel = default)
     {
         return Task.FromResult(this._memoryCache.TryGetValue(key, out _));
     }

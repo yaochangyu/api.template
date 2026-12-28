@@ -1,6 +1,8 @@
 using JobBank1111.Infrastructure;
+using JobBank1111.Infrastructure.TraceContext;
 using JobBank1111.Job.WebAPI;
 using JobBank1111.Job.WebAPI.Member;
+using Microsoft.AspNetCore.Mvc;
 using Serilog;
 using Serilog.Events;
 
@@ -9,7 +11,12 @@ Log.Logger = new LoggerConfiguration()
     .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
     .Enrich.FromLogContext()
     .WriteTo.Console()
-    .WriteTo.File("logs/host-.txt", rollingInterval: RollingInterval.Hour)
+    .WriteTo.File(
+        "logs/host-.txt",
+        rollingInterval: RollingInterval.Day,
+        retainedFileCountLimit: 31,
+        fileSizeLimitBytes: 100 * 1024 * 1024,
+        rollOnFileSizeLimit: true)
     .CreateLogger();
 Log.Information("Starting web host");
 
@@ -30,6 +37,21 @@ try
         .AddJsonOptions(options =>
         {
             JsonSerializeFactory.Apply(options.JsonSerializerOptions);
+        })
+        .ConfigureApiBehaviorOptions(options =>
+        {
+            options.InvalidModelStateResponseFactory = context =>
+            {
+                var traceId = context.HttpContext.RequestServices
+                    .GetService<IContextGetter<TraceContext>>()?.Get()?.TraceId
+                    ?? context.HttpContext.TraceIdentifier;
+                return new BadRequestObjectResult(new Failure
+                {
+                    Code = nameof(FailureCode.ValidationError),
+                    Message = "輸入格式錯誤",
+                    TraceId = traceId
+                });
+            };
         });
     builder.Host
         .UseSerilog((context, services, config) =>
@@ -39,19 +61,19 @@ try
                                 .Enrich.FromLogContext()
                                 .WriteTo.Console();
 
-                            if (!context.HostingEnvironment.IsEnvironment("Testing"))
+                            var seqUrl = context.Configuration["SYS_SEQ_URL"];
+                            if (!string.IsNullOrWhiteSpace(seqUrl))
                             {
-                                var seqUrl = context.Configuration["SYS_SEQ_URL"];
-                                if (string.IsNullOrWhiteSpace(seqUrl))
-                                {
-                                    seqUrl = "http://localhost:5341";
-                                }
-
-                                config.WriteTo.Seq(seqUrl, restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Information,
+                                config.WriteTo.Seq(seqUrl, restrictedToMinimumLevel: LogEventLevel.Information,
                                     period: TimeSpan.FromSeconds(30), batchPostingLimit: 50);
                             }
 
-                            config.WriteTo.File("logs/aspnet-.txt", rollingInterval: RollingInterval.Minute);
+                            config.WriteTo.File(
+                                "logs/aspnet-.txt",
+                                rollingInterval: RollingInterval.Day,
+                                retainedFileCountLimit: 31,
+                                fileSizeLimitBytes: 100 * 1024 * 1024,
+                                rollOnFileSizeLimit: true);
                         }
         );
 
@@ -89,13 +111,17 @@ try
     }
 
     app.UseHttpsRedirection();
+    app.UseRouting();
     app.UseMiddleware<TraceContextMiddleware>();
     app.UseMiddleware<MeasurementMiddleware>();
+    app.UseSerilogRequestLogging(options =>
+    {
+        options.GetLevel = (_, _, ex) =>
+            ex != null ? LogEventLevel.Error : LogEventLevel.Information;
+    });
     app.UseMiddleware<ExceptionHandlingMiddleware>();
     app.UseMiddleware<RequestParameterLoggerMiddleware>();
-    app.UseRouting();
     app.UseAuthorization();
-    app.UseSerilogRequestLogging();
 
     app.MapControllers();
     app.MapAppHealthChecks();

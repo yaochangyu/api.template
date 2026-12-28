@@ -163,6 +163,11 @@ HTTP Request
 - 不可變物件與分層：[開發規則](./.claude/development-rules.md)
 - 非同步 I/O：[非同步優化](./.claude/decision-framework.md#非同步優化)
 
+#### 3. **登入驗證（範本未內建）**
+
+- 範本**沒有內建登入驗證**：假登入（`Signin`）只在 `Development` 環境有效；其他環境（如 `Production`）在加上真正的登入驗證前一律回傳 `401`（標記 `AllowAnonymous` 的端點如 `/health/live`、`/health/ready` 除外）。
+- **替換位置**：上線前請在 [`TraceContextMiddleware.cs`](./dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs) 替換 `Signin` 為真實的驗證機制（例如 JWT Bearer 或 Cookie Authentication）。
+
 ## 🛠️ 開發工作流
 
 ### 典型的 API 端點實現流程

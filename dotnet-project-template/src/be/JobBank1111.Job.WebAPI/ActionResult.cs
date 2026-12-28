@@ -3,21 +3,26 @@ using Microsoft.AspNetCore.Mvc;
 
 namespace JobBank1111.Job.WebAPI;
 
-public class ActionResult<TSuccess, TFailure> : ActionResult
+public class ActionResult<TSuccess, TFailure>(Result<TSuccess, TFailure> result) : ActionResult
     where TFailure : class
 {
-    private readonly Result<TSuccess, TFailure> _result;
-
-    public ActionResult(Result<TSuccess, TFailure> result)
-    {
-        _result = result;
-    }
-
     public override async Task ExecuteResultAsync(ActionContext context)
     {
-        var objectResult = _result.IsSuccess
-            ? CreateSuccessResult(_result.Value)
-            : CreateFailureResult(_result.Error);
+        if (result.IsFailure && result.Error is Failure failure && failure.Exception != null)
+        {
+            // 預期例外轉 Failure 時在此記一次 Warning（錯誤碼、例外型別、TraceId），不記完整例外訊息（L1/L2）
+            var logger = context.HttpContext.RequestServices
+                .GetService<ILogger<ActionResult<TSuccess, TFailure>>>();
+            logger?.LogWarning(
+                "預期例外已轉為失敗回應 {ErrorCode} {ExceptionType} {TraceId}",
+                failure.Code,
+                failure.Exception.GetType().Name,
+                failure.TraceId);
+        }
+
+        var objectResult = result.IsSuccess
+            ? CreateSuccessResult(result.Value)
+            : CreateFailureResult(result.Error);
 
         await objectResult.ExecuteResultAsync(context);
     }
@@ -48,19 +53,10 @@ public static class ResultExtensions
         return new ActionResult<TSuccess, TFailure>(result);
     }
 
-    public static ObjectResult ToSuccessResult<TSuccess, TFailure>(
+    public static ActionResult<TSuccess, TFailure> ToFailureResult<TSuccess, TFailure>(
         this Result<TSuccess, TFailure> result)
         where TFailure : class
     {
-        var apiActionResult = new ActionResult<TSuccess, TFailure>(result);
-        return apiActionResult.CreateSuccessResult(result.Value);
-    }
-
-    public static ObjectResult ToFailureResult<TSuccess, TFailure>(
-        this Result<TSuccess, TFailure> result)
-        where TFailure : class
-    {
-        var apiActionResult = new ActionResult<TSuccess, TFailure>(result);
-        return apiActionResult.CreateFailureResult(result.Error);
+        return new ActionResult<TSuccess, TFailure>(result);
     }
 }

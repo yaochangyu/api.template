@@ -32,7 +32,7 @@ namespace JobBank1111.Job.WebAPI.Contract
         /// This endpoint retrieves members using cursor pagination (v1).
         /// <br/>
         /// <br/>Paging is controlled by request headers:
-        /// <br/>- **x-page-size**: page size (default 10)
+        /// <br/>- **x-page-size**: page size (default 10, min 1, max 100)
         /// <br/>- **x-next-page-token**: the token for the next page of results
         /// </remarks>
 
@@ -44,9 +44,9 @@ namespace JobBank1111.Job.WebAPI.Contract
         /// This endpoint retrieves members using offset pagination (v1).
         /// <br/>
         /// <br/>Paging is controlled by request headers:
-        /// <br/>- **x-page-index**: page index (default 0)
-        /// <br/>- **x-page-size**: page size (default 10)
-        /// <br/>- **cache-control**: set to `true` to bypass cache
+        /// <br/>- **x-page-index**: page index (default 0, min 0)
+        /// <br/>- **x-page-size**: page size (default 10, min 1, max 100)
+        /// <br/>- **cache-control**: set to `true` or `no-cache` to bypass cache
         /// </remarks>
 
         /// <returns>OK</returns>
@@ -78,7 +78,7 @@ namespace JobBank1111.Job.WebAPI.Contract
         /// This endpoint retrieves members using cursor pagination (v1).
         /// <br/>
         /// <br/>Paging is controlled by request headers:
-        /// <br/>- **x-page-size**: page size (default 10)
+        /// <br/>- **x-page-size**: page size (default 10, min 1, max 100)
         /// <br/>- **x-next-page-token**: the token for the next page of results
         /// </remarks>
         /// <returns>OK</returns>
@@ -93,9 +93,9 @@ namespace JobBank1111.Job.WebAPI.Contract
         /// This endpoint retrieves members using offset pagination (v1).
         /// <br/>
         /// <br/>Paging is controlled by request headers:
-        /// <br/>- **x-page-index**: page index (default 0)
-        /// <br/>- **x-page-size**: page size (default 10)
-        /// <br/>- **cache-control**: set to `true` to bypass cache
+        /// <br/>- **x-page-index**: page index (default 0, min 0)
+        /// <br/>- **x-page-size**: page size (default 10, min 1, max 100)
+        /// <br/>- **cache-control**: set to `true` or `no-cache` to bypass cache
         /// </remarks>
         /// <returns>OK</returns>
         [Microsoft.AspNetCore.Mvc.HttpGet, Microsoft.AspNetCore.Mvc.Route("api/v1/members:offset")]
@@ -227,8 +227,17 @@ namespace JobBank1111.Job.WebAPI.Contract
         [System.Text.Json.Serialization.JsonPropertyName("code")]
         public string Code { get; set; }
 
-        [System.Text.Json.Serialization.JsonPropertyName("reason")]
-        public string Reason { get; set; }
+        [System.Text.Json.Serialization.JsonPropertyName("message")]
+        public string Message { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("data")]
+        public object Data { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("traceId")]
+        public string TraceId { get; set; }
+
+        [System.Text.Json.Serialization.JsonPropertyName("details")]
+        public System.Collections.Generic.List<Failure> Details { get; set; }
 
     }
 

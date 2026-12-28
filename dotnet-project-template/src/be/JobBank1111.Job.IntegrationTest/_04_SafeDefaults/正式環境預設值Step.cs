@@ -245,9 +245,9 @@ public class 正式環境預設值Step : Steps
         }
     }
 
-    private static bool ContainsSeqSink(object? instance, HashSet<object> visited)
+    private static bool ContainsSeqSink(object? instance, HashSet<object> visited, int depth = 0)
     {
-        if (instance == null || !visited.Add(instance))
+        if (instance == null || depth > 20 || !visited.Add(instance))
         {
             return false;
         }
@@ -262,7 +262,7 @@ public class 正式環境預設值Step : Steps
         {
             foreach (var item in enumerable)
             {
-                if (ContainsSeqSink(item, visited))
+                if (ContainsSeqSink(item, visited, depth + 1))
                 {
                     return true;
                 }
@@ -275,12 +275,14 @@ public class 正式環境預設值Step : Steps
         foreach (var field in type.GetFields(flags))
         {
             var fieldType = field.FieldType;
-            if (fieldType.IsPrimitive || fieldType == typeof(string))
+            if (fieldType.IsPrimitive || fieldType.IsEnum || fieldType == typeof(string)
+                || typeof(System.Reflection.MemberInfo).IsAssignableFrom(fieldType)
+                || typeof(Delegate).IsAssignableFrom(fieldType))
             {
                 continue;
             }
 
-            if (ContainsSeqSink(field.GetValue(instance), visited))
+            if (ContainsSeqSink(field.GetValue(instance), visited, depth + 1))
             {
                 return true;
             }
