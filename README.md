@@ -31,7 +31,7 @@ A comprehensive .NET WebAPI development template implementing **Clean Architectu
    ```
    <!-- quickstart:commands:end -->
 
-   `task dev` starts SQL Server, Redis, Redis Admin, and Seq (`docker compose --env-file env/local.env up -d --wait`), restores the repo-local `dotnet-ef` tool (`dotnet tool restore`), applies EF Core migrations (`task ef-database-update`), and launches the WebAPI with `--local` (`env/local.env` is gitignored).
+   `task dev` starts SQL Server, Redis, Redis Admin, and Seq (`docker compose --env-file env/local.env up -d --wait`), restores the repo-local tools (`dotnet tool restore`, including `dotnet-ef`, `nswag.consolecore`, and `refitter`; run `dotnet tool restore` before invoking `task codegen-api` standalone), applies EF Core migrations (`task ef-database-update`), and launches the WebAPI with `--local` (`env/local.env` is gitignored).
 
    <details>
    <summary>Without <code>task</code> (equivalent commands)</summary>
@@ -165,7 +165,7 @@ See the guides for usage and examples (Traditional Chinese):
 
 #### 3. **Authentication (Not Built-in)**
 
-- This template has **no built-in authentication**: fake sign-in (`Signin`) is only active in the `Development` environment; in all other environments (such as `Production`), requests return `401 Unauthorized` until real authentication is added (endpoints marked with `AllowAnonymous`, such as `/health/live` and `/health/ready`, are excluded).
+- This template has **no built-in authentication**: fake sign-in (`Signin`) is only active in the `Development` environment; in all other environments (such as `Production`), unauthenticated requests (including unknown paths) return `401 Unauthorized` until real authentication is added (endpoints marked with `AllowAnonymous`, such as `/health/live` and `/health/ready`, are excluded).
 - **Where to replace**: replace `Signin` in [`TraceContextMiddleware.cs`](./dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs) with your real authentication mechanism (e.g., JWT Bearer or Cookie Authentication) before deploying to production.
 
 ## 🛠️ Development Workflow

@@ -12,6 +12,11 @@
 - [CODING_STANDARDS.md](./CODING_STANDARDS.md) — 程式審查標準（寫程式與審查時依此判定）
 - [decision-framework.md](./.claude/decision-framework.md) — 決策邏輯（特定工作流需要）
 
+## ⚠️ 安全性重要提醒（登入驗證）
+
+本範本**預設沒有內建登入驗證**：假登入（`Signin`）只在 `Development` 環境啟用；其他環境（含 `Production`）在加上真正的登入驗證前，對未標記 `AllowAnonymous` 的請求（含未知路徑）一律回傳 `401 Unauthorized`。  
+新專案上線前**必須**加上真實的驗證機制，替換位置只有一處：[`TraceContextMiddleware.cs`](./dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs) 的 `Signin`（例如替換為 JWT Bearer 或 Cookie Authentication）。
+
 ---
 
 ## AI 助理使用規則

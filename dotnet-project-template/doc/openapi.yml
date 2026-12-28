@@ -62,15 +62,6 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/GetMemberResponseCursorPaginatedList'
-          headers:
-            x-next-page-token:
-              description: The next page token
-              schema:
-                type: string
-            x-next-previous-token:
-              description: The next previous token
-              schema:
-                type: string
         '400':
           description: Bad Request (invalid paging parameters or token)
           content:

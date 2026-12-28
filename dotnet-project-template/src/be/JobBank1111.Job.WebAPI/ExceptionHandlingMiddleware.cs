@@ -32,7 +32,10 @@ public class ExceptionHandlingMiddleware
         catch (OperationCanceledException) when (context.RequestAborted.IsCancellationRequested)
         {
             // 用戶端主動中斷連線，非系統錯誤（L6）
-            context.Response.StatusCode = 499;
+            if (!context.Response.HasStarted)
+            {
+                context.Response.StatusCode = 499;
+            }
         }
         catch (Exception ex)
         {
@@ -56,6 +59,11 @@ public class ExceptionHandlingMiddleware
             traceContext.UserId,
             exception.GetType().Name,
             requestInfo);
+
+        if (context.Response.HasStarted)
+        {
+            return;
+        }
 
         // 設定回應內容類型
         context.Response.ContentType = "application/json";

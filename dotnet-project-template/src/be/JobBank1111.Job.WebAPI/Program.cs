@@ -56,7 +56,10 @@ try
     builder.Host
         .UseSerilog((context, services, config) =>
                         {
-                            config.ReadFrom.Configuration(context.Configuration)
+                            config
+                                .MinimumLevel.Override("Microsoft.AspNetCore", LogEventLevel.Warning)
+                                .MinimumLevel.Override("System.Net.Http.HttpClient", LogEventLevel.Warning)
+                                .ReadFrom.Configuration(context.Configuration)
                                 .ReadFrom.Services(services)
                                 .Enrich.FromLogContext()
                                 .WriteTo.Console();
@@ -118,8 +121,16 @@ try
     {
         options.GetLevel = (_, _, ex) =>
             ex != null ? LogEventLevel.Error : LogEventLevel.Information;
+        options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>
+        {
+            var traceId = httpContext.RequestServices
+                .GetService<IContextGetter<TraceContext>>()?.Get()?.TraceId
+                ?? httpContext.TraceIdentifier;
+            diagnosticContext.Set("TraceId", traceId);
+        };
     });
     app.UseMiddleware<ExceptionHandlingMiddleware>();
+    app.UseMiddleware<UnauthorizedCheckMiddleware>();
     app.UseMiddleware<RequestParameterLoggerMiddleware>();
     app.UseAuthorization();
 

@@ -43,4 +43,4 @@ public class MemberHandler(
 - 在中介軟體以外自行建立 `TraceContext`。
 - 在建構函式就呼叫 `Get()` 存成欄位；要在方法執行時取得。
 - 回傳 `Failure` 時漏填 `TraceId`。
-- 整合測試沒有設定身分：用 [ServiceCollectionExtension.cs](../../../../dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/ServiceCollectionExtension.cs) 的 `AddFakeContextAccessor`。
+- 整合測試沒有設定身分：用 [ServiceCollectionExtension.cs](../../../../dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/ServiceCollectionExtension.cs) 的 `AddFakeContextAccessor`；非 `Development` 環境（如 `Testing`、`Production`）還需搭配 [TestAuthStartupFilter.cs](../../../../dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/TestAuthStartupFilter.cs) 注入測試身分，否則會被 `UnauthorizedCheckMiddleware` 回 401。

@@ -1,20 +1,26 @@
 ﻿using System.Security.Claims;
+using System.Text.RegularExpressions;
 using JobBank1111.Infrastructure.TraceContext;
-using Microsoft.AspNetCore.Authorization;
 
 namespace JobBank1111.Job.WebAPI;
 
-public class TraceContextMiddleware(RequestDelegate next, IHostEnvironment environment)
+public partial class TraceContextMiddleware(RequestDelegate next, IHostEnvironment environment)
 {
+    private const int MaxTraceIdLength = 128;
+
+    [GeneratedRegex("^[A-Za-z0-9._:-]{1,128}$")]
+    private static partial Regex ValidTraceIdRegex();
+
     public async Task Invoke(HttpContext httpContext, ILogger<TraceContextMiddleware> logger)
     {
-        var traceId = httpContext.Request.Headers[SysHeaderNames.TraceId].FirstOrDefault();
+        var rawTraceId = httpContext.Request.Headers[SysHeaderNames.TraceId].FirstOrDefault();
 
-        // 若調用端沒有傳入 traceId，則使用請求追蹤識別碼
-        if (string.IsNullOrWhiteSpace(traceId))
-        {
-            traceId = httpContext.TraceIdentifier;
-        }
+        // 若調用端未傳入或格式不合法（限 1~128 個 [A-Za-z0-9._:-]），則改用請求追蹤識別碼
+        var traceId = !string.IsNullOrEmpty(rawTraceId)
+                      && rawTraceId.Length <= MaxTraceIdLength
+                      && ValidTraceIdRegex().IsMatch(rawTraceId)
+            ? rawTraceId
+            : httpContext.TraceIdentifier;
 
         // 先寫入回應標頭，確保 401 等提前結束的回應也帶有 TraceId
         httpContext.Response.Headers.TryAdd(SysHeaderNames.TraceId, traceId);
@@ -24,19 +30,6 @@ public class TraceContextMiddleware(RequestDelegate next, IHostEnvironment envir
         if (environment.IsDevelopment())
         {
             Signin(httpContext);
-        }
-
-        var allowAnonymous = httpContext.GetEndpoint()?.Metadata.GetMetadata<IAllowAnonymous>() != null;
-        if (!allowAnonymous && httpContext.User.Identity?.IsAuthenticated != true)
-        {
-            httpContext.Response.StatusCode = StatusCodes.Status401Unauthorized;
-            await httpContext.Response.WriteAsJsonAsync(new Failure
-            {
-                Code = nameof(FailureCode.Unauthorized),
-                Message = "not login",
-                TraceId = traceId
-            }, httpContext.RequestAborted);
-            return;
         }
 
         var userId = httpContext.User.Identity?.IsAuthenticated == true

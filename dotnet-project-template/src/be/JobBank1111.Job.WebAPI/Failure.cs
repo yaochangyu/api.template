@@ -25,7 +25,7 @@ public class Failure
     public string Message { get; init; }
 
     /// <summary>
-    /// 錯誤發生時的資料
+    /// 錯誤發生時的資料（禁止放入 Exception 與敏感資料）
     /// </summary>
     public object Data { get; init; }
 

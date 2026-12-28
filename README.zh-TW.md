@@ -31,7 +31,7 @@
    ```
    <!-- quickstart:commands:end -->
 
-   `task dev` 會依序啟動 SQL Server、Redis、Redis Admin 與 Seq（`docker compose --env-file env/local.env up -d --wait`）、還原 repo 內固定的 `dotnet-ef` local tool（`dotnet tool restore`）、執行 EF Core Migration（`task ef-database-update`），最後以 `--local` 啟動 WebAPI（`env/local.env` 已排除於版控外）。
+   `task dev` 會依序啟動 SQL Server、Redis、Redis Admin 與 Seq（`docker compose --env-file env/local.env up -d --wait`）、還原 repo 內固定的 local tools（`dotnet tool restore`，包含 `dotnet-ef`、`nswag.consolecore` 與 `refitter`；單獨執行 `task codegen-api` 前亦須先執行 `dotnet tool restore`）、執行 EF Core Migration（`task ef-database-update`），最後以 `--local` 啟動 WebAPI（`env/local.env` 已排除於版控外）。
 
    <details>
    <summary>未安裝 <code>task</code> 時的等效指令</summary>
@@ -165,7 +165,7 @@ HTTP Request
 
 #### 3. **登入驗證（範本未內建）**
 
-- 範本**沒有內建登入驗證**：假登入（`Signin`）只在 `Development` 環境有效；其他環境（如 `Production`）在加上真正的登入驗證前一律回傳 `401`（標記 `AllowAnonymous` 的端點如 `/health/live`、`/health/ready` 除外）。
+- 範本**沒有內建登入驗證**：假登入（`Signin`）只在 `Development` 環境有效；其他環境（如 `Production`）在加上真正的登入驗證前，未登入請求（含未知路徑）一律回傳 `401`（標記 `AllowAnonymous` 的端點如 `/health/live`、`/health/ready` 除外）。
 - **替換位置**：上線前請在 [`TraceContextMiddleware.cs`](./dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs) 替換 `Signin` 為真實的驗證機制（例如 JWT Bearer 或 Cookie Authentication）。
 
 ## 🛠️ 開發工作流

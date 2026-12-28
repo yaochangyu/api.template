@@ -2,23 +2,10 @@
 ================================================================================
 
 說明：此結構為 git 追蹤的檔案清單（排除 bin/obj/.git 與未追蹤檔案）
-      總計 209 個檔案
-      產生方式：git ls-files（2026-12-29 重產）
+      總計 211 個檔案
+      產生方式：git -c core.quotepath=false ls-files（2026-12-29 重產）
 
 api.template/
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/\351\243\257\347\262\222.feature"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/\351\243\257\347\262\222Step.cs"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_02_Member/\345\210\206\351\240\201\351\251\227\350\255\211.feature"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_02_Member/\346\234\203\345\223\241.feature"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_02_Member/\346\234\203\345\223\241Step.cs"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_03_Quickstart/\345\201\245\345\272\267\346\252\242\346\237\245.feature"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_03_Quickstart/\345\201\245\345\272\267\346\252\242\346\237\245Step.cs"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_03_Quickstart/\350\263\207\346\226\231\345\272\253Migration\350\210\207\347\264\242\345\274\225.feature"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_03_Quickstart/\350\263\207\346\226\231\345\272\253Migration\350\210\207\347\264\242\345\274\225Step.cs"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_04_SafeDefaults/\346\227\245\350\252\214\350\210\207\346\225\217\346\204\237\350\263\207\346\226\231.feature"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_04_SafeDefaults/\346\227\245\350\252\214\350\210\207\346\225\217\346\204\237\350\263\207\346\226\231Step.cs"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_04_SafeDefaults/\346\255\243\345\274\217\347\222\260\345\242\203\351\240\220\350\250\255\345\200\274.feature"
-├── "dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_04_SafeDefaults/\346\255\243\345\274\217\347\222\260\345\242\203\351\240\220\350\250\255\345\200\274Step.cs"
 ├── .archive/CLAUDE-REFACTOR-PLAN.completed.md
 ├── .archive/CLAUDE-refactoring-PLAN.completed.md
 ├── .archive/P1-skill-enhancement-plan.md
@@ -143,10 +130,24 @@ api.template/
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/TestServer.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/Usings.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/TestController.cs
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒Step.cs
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_02_Member/分頁驗證.feature
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_02_Member/會員.feature
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_02_Member/會員Step.cs
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_03_Quickstart/健康檢查.feature
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_03_Quickstart/健康檢查Step.cs
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_03_Quickstart/資料庫Migration與索引.feature
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_03_Quickstart/資料庫Migration與索引Step.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_04_SafeDefaults/InMemoryLogSink.cs
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_04_SafeDefaults/日誌與敏感資料.feature
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_04_SafeDefaults/日誌與敏感資料Step.cs
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_04_SafeDefaults/正式環境預設值.feature
+├── dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_04_SafeDefaults/正式環境預設值Step.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.Management.sln
 ├── dotnet-project-template/src/be/JobBank1111.Job.Test/CacheProviderFactoryTest.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.Test/EnvironmentUtilityTests.cs
+├── dotnet-project-template/src/be/JobBank1111.Job.Test/ExceptionHandlingMiddlewareTests.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.Test/FailureCodeMapperTests.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.Test/JobBank1111.Job.Test.csproj
 ├── dotnet-project-template/src/be/JobBank1111.Job.Test/MemberDbContextFactoryTests.cs
@@ -180,6 +181,7 @@ api.template/
 ├── dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceContext.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceIdDelegatingHandler.cs
+├── dotnet-project-template/src/be/JobBank1111.Job.WebAPI/UnauthorizedCheckMiddleware.cs
 ├── dotnet-project-template/src/be/JobBank1111.Job.WebAPI/appsettings.Development.json
 ├── dotnet-project-template/src/be/JobBank1111.Job.WebAPI/appsettings.json
 ├── dotnet-project-template/src/be/JobBank1111.Testing.Common/JobBank1111.Testing.Common.csproj
