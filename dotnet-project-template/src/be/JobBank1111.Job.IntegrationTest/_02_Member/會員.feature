@@ -133,6 +133,20 @@ Feature: 會員查詢與新增
         Then 預期得到 HttpStatusCode 為 "204"
         Then 預期資料庫中 Email 為 "new@example.com" 的會員筆數為 1
 
+    Scenario: v1 新增會員回傳 200 與新增的會員資料
+        Given Uuid 產生器固定回傳 "v1-member-001"
+        Given 調用端已準備 Body 參數(Json)
+        """
+        { "email": "v1-new@example.com", "name": "v1user", "age": 22 }
+        """
+        When 調用端發送 "POST" 請求至 "api/v1/members"
+        Then 預期得到 HttpStatusCode 為 "200"
+        Then 預期回傳內容中路徑 "$.id" 的"字串等於" "v1-member-001"
+        Then 預期回傳內容中路徑 "$.email" 的"字串等於" "v1-new@example.com"
+        Then 預期回傳內容中路徑 "$.name" 的"字串等於" "v1user"
+        Then 預期回傳內容中路徑 "$.age" 的"數值等於" "22"
+        Then 預期回傳內容中路徑 "$.createdBy" 的"字串等於" "yao"
+
     Scenario: 重複 Email 新增會員回 409
         Given 資料庫已存在 Member 資料
             | Id         | Email    | Name | Age |

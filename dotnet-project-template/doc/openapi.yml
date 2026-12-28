@@ -46,7 +46,7 @@ paths:
         This endpoint retrieves members using cursor pagination (v1).
 
         Paging is controlled by request headers:
-        - **x-page-size**: page size (default 10)
+        - **x-page-size**: page size (default 10, min 1, max 100)
         - **x-next-page-token**: the token for the next page of results
       operationId: GetMemberCursorV1
       responses:
@@ -71,6 +71,12 @@ paths:
               description: The next previous token
               schema:
                 type: string
+        '400':
+          description: Bad Request (invalid paging parameters or token)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
   /api/v1/members:offset:
     get:
       tags:
@@ -79,8 +85,8 @@ paths:
         This endpoint retrieves members using offset pagination (v1).
 
         Paging is controlled by request headers:
-        - **x-page-index**: page index (default 0)
-        - **x-page-size**: page size (default 10)
+        - **x-page-index**: page index (default 0, min 0)
+        - **x-page-size**: page size (default 10, min 1, max 100)
         - **cache-control**: set to `true` or `no-cache` to bypass cache
       operationId: GetMemberOffsetV1
       responses:
@@ -96,6 +102,12 @@ paths:
             text/json:
               schema:
                 $ref: '#/components/schemas/GetMemberResponsePaginatedList'
+        '400':
+          description: Bad Request (invalid paging parameters or offset overflow)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
   /api/v1/members:
     post:
       tags:
@@ -127,6 +139,18 @@ paths:
             text/plain:
               schema:
                 $ref: '#/components/schemas/InsertMemberResponse'
+        '400':
+          description: Bad Request (validation error)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
+        '409':
+          description: Conflict (duplicate email)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Failure'
 components:
   schemas:
     GetMemberResponse:
@@ -240,7 +264,17 @@ components:
         code:
           type: string
           nullable: false
-        reason:
+        message:
           type: string
-          nullable: false
+          nullable: true
+        data:
+          nullable: true
+        traceId:
+          type: string
+          nullable: true
+        details:
+          type: array
+          items:
+            $ref: '#/components/schemas/Failure'
+          nullable: true
       additionalProperties: false
