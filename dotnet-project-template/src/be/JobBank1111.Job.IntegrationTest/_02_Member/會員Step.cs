@@ -219,7 +219,7 @@ public class 會員Step : Steps
             await Task.Delay(100);
         }
 
-        Assert.Fail("10 秒內 Redis 沒有任何快取鍵");
+        Xunit.Assert.Fail("10 秒內 Redis 沒有任何快取鍵");
     }
 
     [Then(@"分頁快取不應被寫入")]

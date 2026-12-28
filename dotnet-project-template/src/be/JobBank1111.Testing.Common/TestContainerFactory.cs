@@ -18,8 +18,7 @@ public class TestContainerFactory
     // TODO:docker hub 有訪問次數限制，需要一台 proxy server
     public static async Task<RedisContainer> CreateRedisContainerAsync()
     {
-        var redisContainer = new RedisBuilder()
-            .WithImage("redis:7.0")
+        var redisContainer = new RedisBuilder("redis:7.0")
             .WithCleanUp(true)
             .WithAutoRemove(true)
             .Build();
@@ -29,8 +28,7 @@ public class TestContainerFactory
 
     public static async Task<MsSqlContainer> CreateMsSqlContainerAsync()
     {
-        var container = new MsSqlBuilder()
-            .WithImage("mcr.microsoft.com/mssql/server:2019-latest")
+        var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2019-latest")
             .WithPassword("pass@w0rd1~")
             .WithEnvironment("ACCEPT_EULA", "Y")
             .WithEnvironment("MSSQL_PID", "Developer")
@@ -45,8 +43,7 @@ public class TestContainerFactory
     public static async Task<PostgreSqlContainer> CreatePostgreSqlContainerAsync()
     {
         var waitStrategy = Wait.ForUnixContainer().UntilCommandIsCompleted("pg_isready");
-        var container = new PostgreSqlBuilder()
-            .WithImage("postgres:13-alpine")
+        var container = new PostgreSqlBuilder("postgres:13-alpine")
             .WithPortBinding(5432, assignRandomHostPort: true)
             .WithWaitStrategy(waitStrategy)
             .WithUsername("postgres")
@@ -60,8 +57,7 @@ public class TestContainerFactory
 
     public static async Task<IContainer> CreateMockServerContainerAsync()
     {
-        var container = new ContainerBuilder()
-            .WithImage("mockserver/mockserver")
+        var container = new ContainerBuilder("mockserver/mockserver")
             .WithPortBinding(1080, assignRandomHostPort: true)
             .WithCleanUp(true)
             .WithAutoRemove(true)
