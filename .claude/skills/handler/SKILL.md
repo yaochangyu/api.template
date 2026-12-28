@@ -46,7 +46,7 @@ Handler 是純業務邏輯層，不受「API First vs Code First」選擇影響�
 ### 3. 依賴注入
 - 使用主建構函式注入
 - 注入 Repository（不注入 DbContext 或 DbContextFactory）
-- 注入 TraceContext（如需要）
+- 注入 `IContextGetter<TraceContext>`（如需要）
 
 ### 4. 非同步程式設計
 - 所有 I/O 操作使用 async/await

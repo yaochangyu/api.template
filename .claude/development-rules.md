@@ -29,6 +29,8 @@
 
 **重要**: EF Core 相關指令必須透過 Taskfile 執行。
 
+⚠️ 兩個 Migration 指令需先加入 `IDesignTimeDbContextFactory<MemberDbContext>`，範本尚未提供（#3）。
+
 ---
 
 ## 架構概述

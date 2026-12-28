@@ -17,11 +17,13 @@ app.UseSerilogRequestLogging();
 
 ③ 只接得到它之後拋出的例外；①、② 拋出的例外不經過它。
 
+⚠️ 範本目前會把同一個未捕捉例外記兩次：`UseSerilogRequestLogging()` 在 ③ 內側，先以 Error 記一次。它應放在 ③ 之前（#4）。
+
 ## 各中介軟體職責
 
 | 中介軟體 | 做什麼 |
 |----------|--------|
-| [TraceContextMiddleware](../../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs) | 取 `x-trace-id` 標頭（沒有就用 `HttpContext.TraceIdentifier`）、模擬登入、設定 `TraceContext`、開 log scope、回寫回應標頭；未登入回 401 |
+| [TraceContextMiddleware](../../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs) | 取 `x-trace-id` 標頭（沒有就用 `HttpContext.TraceIdentifier`）、模擬登入、設定 `TraceContext`、開 log scope、回寫回應標頭；未登入回 401（⚠️ 目前這個回應沒有 TraceId，#4） |
 | [MeasurementMiddleware](../../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/MeasurementMiddleware.cs) | 記錄每個請求的耗時 |
 | [ExceptionHandlingMiddleware](../../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ExceptionHandlingMiddleware.cs) | 捕捉未處理的例外、記錄一次、回 500（`Code = Unknown`）；非 Development 不回傳例外原文 |
 | [RequestParameterLoggerMiddleware](../../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/RequestParameterLoggerMiddleware.cs) | 回應為 2xx 或 4xx 時記錄請求參數；記錄失敗只寫警告，不影響回應 |
@@ -32,14 +34,17 @@ app.UseSerilogRequestLogging();
 
 本節是日誌的唯一說明處。
 
-- Controller、Handler、Repository 不寫日誌。請求由中介軟體記錄，未捕捉的例外由 `ExceptionHandlingMiddleware` 記錄一次。
+- Controller、Handler、Repository 不寫日誌（降級處理除外，見下）。請求由中介軟體記錄，未捕捉的例外由 `ExceptionHandlingMiddleware` 記錄一次。
 - 背景工作沒有全域處理，可自行記錄。
-- 預期的失敗（`Result`）不寫錯誤日誌。`Failure.Exception` 不會回傳給用戶端，全域處理也不會記到它。
+- 預期的失敗（`Result`）不寫錯誤日誌。帶 `Failure.Exception` 的失敗，由共用的回應轉換或中介軟體記錄一次 Warning：錯誤碼、例外型別、TraceId，不記完整訊息。⚠️ 範本尚未實作（#4）。
+- 降級處理（攔下預期例外後改走備援，沒有回傳失敗）可在該處記錄一次，內容同上。
+- 用戶端中斷請求（`RequestAborted` 已取消）不記 Error。⚠️ 範本尚未實作（#4）。
+- 唯一鍵錯誤訊息可能含重複的值（如 Email），記錄例外物件前要留意。
 - 日誌不含密碼、token、cookie、連線字串與個資（姓名、Email、電話等），包含請求本文、標頭、SQL 參數值與查詢標籤。
 - `EnableSensitiveDataLogging()` 只在開發環境啟用。
 - 用訊息範本加參數（`"... {TraceId}"`），不用字串內插。
 
-範本目前只排除敏感標頭，請求本文沒有遮罩；新增含敏感欄位的端點時要一併處理。
+範本目前只排除敏感標頭，請求本文沒有遮罩（#4）；新增含敏感欄位的端點時要一併處理。
 
 ## 新增中介軟體時
 

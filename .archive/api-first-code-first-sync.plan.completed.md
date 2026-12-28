@@ -38,7 +38,7 @@
 ```markdown
 # 取得 Controller 實作
 node .claude/skills/shared/FileResolver.js get-content \
-  JobBank1111.Job.WebAPI/Member/MemberV1ControllerImpl.cs
+  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberV1ControllerImpl.cs
 ```
 
 **問題**：只引用 API First 的 V1，不適合 Code First 使用者
@@ -49,11 +49,11 @@ node .claude/skills/shared/FileResolver.js get-content \
 
 ## API First（規格優先）
 node .claude/skills/shared/FileResolver.js get-content \
-  JobBank1111.Job.WebAPI/Member/MemberV1ControllerImpl.cs
+  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberV1ControllerImpl.cs
 
 ## Code First（實作優先）
 node .claude/skills/shared/FileResolver.js get-content \
-  JobBank1111.Job.WebAPI/Member/MemberController.cs
+  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberController.cs
 
 👉 **如何選擇?** 參考 `.claude/skills/api-development/SKILL.md` 的「問題 2.5」
 ```

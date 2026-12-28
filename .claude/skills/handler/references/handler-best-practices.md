@@ -83,10 +83,10 @@ if (stock < requestQuantity)
 {
     return Result.Failure<OrderResponse, Failure>(new Failure
     {
+        // 使用前先在 FailureCodeMapper 加對照（例如 409），否則回 500（#2）
         Code = nameof(FailureCode.InvalidOperation),
-        Message = $"庫存不足，可用庫存：{stock}，需求數量：{requestQuantity}",
-        TraceId = traceContextGetter.Get()?.TraceId,
-        Data = new { availableStock = stock, requestedQuantity = requestQuantity, productId }
+        Message = "庫存不足",
+        TraceId = traceContextGetter.Get()?.TraceId
     });
 }
 ```

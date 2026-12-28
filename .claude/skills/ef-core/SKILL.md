@@ -51,6 +51,8 @@ public class MemberRepository(IDbContextFactory<MemberDbContext> dbContextFactor
 public class MemberRepository(MemberDbContext dbContext) // 生命週期問題
 ```
 
+背景工作（singleton）不能直接注入 scoped `DbContext`；並行查詢也需要各自的 `DbContext`。
+
 註冊方式見 [ServiceCollectionExtension.cs](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ServiceCollectionExtension.cs) 的 `AddDatabase`。
 
 ### 2. 查詢最佳化
@@ -71,6 +73,8 @@ task ef-database-update
 task ef-codegen
 ```
 
+⚠️ 兩個 Migration task 需先加入 `IDesignTimeDbContextFactory<MemberDbContext>`，範本尚未提供（#3）。
+
 ### 4. 交易管理
 
 本節是交易的唯一說明處。
@@ -78,6 +82,7 @@ task ef-codegen
 - 要一起成功或失敗的多表寫入，放在**同一個 Repository 方法**，用同一個 `DbContext`，交易由該方法負責。Handler、Controller 不開交易：各 Repository 自己建立 `DbContext`，外層交易保護不到它們。
 - 只呼叫一次 `SaveChangesAsync` 時 EF Core 本身就是一個交易，不需要另外開。
 - 提交超過一次（多次 `SaveChangesAsync`、`ExecuteUpdateAsync`、原始 SQL）時才開交易。
+- 啟用連線重試（`EnableRetryOnFailure`）時，手動交易要包在 `Database.CreateExecutionStrategy().ExecuteAsync` 內。
 
 ```csharp
 // OrderRepository（示意，範本沒有訂單資料表）
@@ -95,6 +100,7 @@ public async Task<Result<Guid, Failure>> CreateWithStockAsync(Order order, Guid 
         // 未 Commit 就離開，transaction 釋放時自動回滾
         return Result.Failure<Guid, Failure>(new Failure
         {
+            // 使用前先在 FailureCodeMapper 加對照（例如 409），否則回 500（#2）
             Code = nameof(FailureCode.InvalidOperation),
             Message = "庫存不足",
             TraceId = contextGetter.Get()?.TraceId

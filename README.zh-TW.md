@@ -34,7 +34,7 @@
 
 4. **驗證 API 是否運行**
    ```bash
-   curl http://localhost:5000/api/health
+   curl http://localhost:9527/openapi/v1.json
    ```
 
 5. **執行測試**
@@ -99,7 +99,7 @@ HTTP Request
      ↓
 [ Handler Layer ]         # 業務邏輯（MemberHandler.cs）
      ↓
-[ Repository Layer ]      # 資料存取抽象（IMemberRepository）
+[ Repository Layer ]      # 資料存取抽象（MemberRepository）
      ↓
 [ EF Core DbContext ]     # ORM 實現
      ↓
@@ -119,62 +119,14 @@ HTTP Request
 
 👉 詳細決策邏輯：見 [.claude/decision-framework.md](./.claude/decision-framework.md#api-開發流程決策)
 
-#### 2. **Result Pattern（統一結果型態）**
+#### 2. **其他核心概念**
 
-所有 API 端點返回統一的 `Result<T>` 結構：
+寫法與範例以各指南為準：
 
-```csharp
-{
-  "isSuccess": true,
-  "data": { ... },
-  "failure": null,
-  "traceId": "550e8400-e29b-41d4-a716-446655440000"
-}
-```
-
-- **優點**：統一錯誤處理、完整的追蹤上下文、自動日誌記錄
-- **實現**：見 [/error-handling SKILL](./.claude/skills/error-handling/SKILL.md)
-
-#### 3. **TraceContext（請求追蹤）**
-
-每個請求自動分配唯一的 TraceId，貫穿整個調用鏈：
-
-```csharp
-public class TraceContext
-{
-    public string TraceId { get; set; }  // 全局唯一識別符
-    public string UserId { get; set; }   // 當前使用者
-    public DateTime RequestTime { get; set; }
-}
-```
-
-便利於日誌聚合、效能分析、故障診斷。
-
-#### 4. **不可變物件**
-
-使用 C# record 類型與 init 屬性，確保物件創建後不可修改：
-
-```csharp
-public record MemberResponse(
-    int Id,
-    string Name,
-    string Email
-);
-```
-
-#### 5. **非同步 I/O**
-
-所有資料庫、網路操作都使用 async/await：
-
-```csharp
-public async Task<Result<MemberResponse>> GetMemberAsync(int id)
-{
-    var member = await _repository.GetByIdAsync(id);
-    return member != null 
-        ? Result.Ok(new MemberResponse(member.Id, member.Name, member.Email))
-        : Result.Fail<MemberResponse>("會員不存在");
-}
-```
+- Result Pattern 與錯誤回應：[/error-handling SKILL](./.claude/skills/error-handling/SKILL.md)
+- TraceContext（請求追蹤）：[TraceContext 管理](./.claude/skills/middleware/references/tracecontext-management.md)
+- 不可變物件與分層：[開發規則](./.claude/development-rules.md)
+- 非同步 I/O：[非同步優化](./.claude/decision-framework.md#非同步優化)
 
 ## 🛠️ 開發工作流
 
@@ -245,9 +197,9 @@ dotnet watch run --project src/be/JobBank1111.Job.WebAPI  # 熱重載模式
 dotnet test                                     # 執行所有測試（單元 + 整合）
 dotnet test --filter FullyQualifiedName~Member # 執行特定測試
 
-# 資料庫遷移（使用 EF Core）
-dotnet ef migrations add CreateMemberTable --project src/be/JobBank1111.Job.DB
-dotnet ef database update --project src/be/JobBank1111.Job.DB
+# 資料庫遷移（透過 Taskfile；需先加入設計階段的 DbContext 工廠，範本尚未提供，見 #3）
+task ef-migration-add MIGRATION_NAME=CreateMemberTable
+task ef-database-update
 
 # Docker
 docker-compose up -d                            # 啟動本機開發環境
@@ -271,7 +223,7 @@ docker-compose logs -f                          # 查看容器日誌
 - ❌ 混用 API First 和 Code First 開發方式
 - ❌ 跳過 async/await（同步 I/O 會阻塞執行緒）
 - ❌ 直接在 Controller 撰寫業務邏輯（違反分層設計）
-- ❌ Mock 資料庫（整合測試應使用真實 Docker 容器）
+- ❌ Mock 資料庫（任何測試都一樣；需要資料庫時用真實 Docker 容器）
 
 ## 🏗️ 架構決策
 

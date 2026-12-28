@@ -27,6 +27,28 @@ if (result.IsFailure)
 }
 ```
 
+## 輸入驗證失敗
+
+格式驗證（必填、長度、格式）在 Controller 邊界以 FluentValidation 處理，業務規則在 Handler。`validator` 是注入的 `IValidator<InsertMemberRequest>`（需自行撰寫並註冊，範本尚無實例）。
+
+```csharp
+var v = await validator.ValidateAsync(request, cancel);
+if (!v.IsValid)
+{
+    // 直接回 400：FailureCodeMapper 尚未對照 ValidationError（#2）
+    return BadRequest(new Failure
+    {
+        Code = nameof(FailureCode.ValidationError),
+        Message = "輸入格式錯誤",
+        TraceId = contextGetter.Get()?.TraceId,
+        // 只回欄位名稱；預設錯誤訊息可能帶有使用者輸入的值
+        Details = v.Errors
+            .Select(e => new Failure(nameof(FailureCode.ValidationError), e.PropertyName))
+            .ToList()
+    });
+}
+```
+
 ## 常見錯誤模式
 
 ### ❌ 錯誤 1：在 Handler、Repository 記錄日誌

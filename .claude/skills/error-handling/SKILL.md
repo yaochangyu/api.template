@@ -58,9 +58,11 @@ public async Task<Result<TSuccess, Failure>> MethodAsync(...)
 本節是捕捉例外的唯一說明處。
 
 1. 只捕捉預期的例外（例如並行衝突、唯一鍵重複），轉成 `Failure` 並把原始例外放進 `Failure.Exception`。
-2. 其他例外不捕捉（不寫 `catch (Exception)`），交給 [ExceptionHandlingMiddleware](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ExceptionHandlingMiddleware.cs)，由它記錄一次並回 500。
-3. 背景工作沒有全域處理，可自行捕捉並記錄。
-4. 預期的業務失敗用 `Result` 回傳，不拋例外。
+2. 其他例外不捕捉（不寫 `catch (Exception)` 或空 `catch`），交給 [ExceptionHandlingMiddleware](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ExceptionHandlingMiddleware.cs)，由它記錄一次並回 500。
+3. 沒有全域處理的進入點（背景工作、程式啟動）可自行捕捉並記錄。
+4. 清理後以 `throw;` 原樣重拋可以；不在 `catch` 裡記錄後又重拋。
+5. 中介軟體內失敗也不應影響回應的附帶工作（例如記錄請求參數）可捕捉所有例外，但必須記錄。
+6. 預期的業務失敗用 `Result` 回傳，不拋例外。
 
 ```csharp
 // Repository：只捕捉預期的例外
@@ -74,6 +76,8 @@ public async Task<Result<int, Failure>> InsertAsync(InsertMemberRequest request,
         return Result.Success<int, Failure>(await dbContext.SaveChangesAsync(cancel));
     }
     // 2601 / 2627 是 SQL Server 的唯一鍵重複錯誤碼；欄位必須有唯一索引才會發生
+    // 有多個唯一鍵（含主鍵）時，要再用索引名稱區分是哪一個
+    // PostgreSQL 改用：ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation }
     catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
     {
         return Result.Failure<int, Failure>(new Failure

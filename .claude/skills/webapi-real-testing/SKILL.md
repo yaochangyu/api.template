@@ -511,10 +511,9 @@ src/be/{ProjectName}.IntegrationTest/
 
 ### Docker 優先測試策略
 - ✅ **真實環境**:使用 Testcontainers 提供真實 SQL Server、Redis、MockServer
-- ✅ **替身範圍**:依[測試替身規則](../bdd-testing/SKILL.md#測試替身規則),不 mock Repository,替身只用於外部服務
+- ✅ **替身範圍**:依[測試替身規則](../bdd-testing/SKILL.md#測試替身規則),不 mock Repository,替身只用於外部服務與不固定的輸入
 - ✅ **資料隔離**:每個測試獨立資料
 - ✅ **自動清理**:測試後自動清理資料
-- ✅ **並行支援**:利用 Docker 隔離特性支援測試並行執行
 
 ### API 測試必須使用 BDD
 - ✅ 所有 Controller 功能必須使用 BDD 情境測試
@@ -1036,8 +1035,7 @@ graph LR
 
 1️⃣ 完整測試(BDD 整合測試 + 單元測試)
    ✅ API 端點測試(透過 WebApplicationFactory)
-   ✅ Handler 業務邏輯單元測試
-   ✅ Repository 資料存取單元測試
+   ✅ 不碰資料庫邏輯的單元測試(計算、轉換、對照)
    ⚠️ 開發時間較長
 
 2️⃣ 僅 BDD 整合測試(推薦)
@@ -1046,8 +1044,7 @@ graph LR
    ⚠️ 無法單獨測試業務邏輯
 
 3️⃣ 僅單元測試
-   ✅ Handler 業務邏輯單元測試
-   ✅ Repository 資料存取單元測試
+   ✅ 不碰資料庫的邏輯(計算、轉換、對照)
    ⚠️ 無 API 端點測試
 
 4️⃣ 暫不實作測試
@@ -1087,20 +1084,16 @@ graph LR
 ### 問題 3:測試資料準備策略
 
 ```
+固定前提:SQL Server、Redis 用 Testcontainers(需要 Docker),外部 API 用 MockServer。
+
 請選擇測試資料準備策略:
 
-1️⃣ 使用 Docker 容器(推薦)
-   ✅ SQL Server Testcontainer
-   ✅ Redis Testcontainer
-   ✅ MockServer Testcontainer(模擬外部 API)
-   ⚠️ 需要 Docker 環境
-
-2️⃣ 使用固定測試資料(Seed Data)
+1️⃣ 使用固定測試資料(Seed Data)
    ✅ 每次測試前載入固定資料
    ✅ 測試結果可預期
    ⚠️ 需要手動維護種子資料(DB/Scripts/*.sql)
 
-3️⃣ 動態產生測試資料
+2️⃣ 動態產生測試資料
    ✅ 每次測試動態產生資料
    ✅ 避免資料衝突
    ⚠️ 測試結果較不穩定
@@ -1314,9 +1307,8 @@ Feature: 會員管理 API
       "age": 25
     }
     """
-    When 調用端發送 "POST" 請求至 "api/v1/members"
-    Then 預期得到 HttpStatusCode 為 "201"
-    Then 預期回傳內容中路徑 "$.id" 的"字串等於" "1"
+    When 調用端發送 "POST" 請求至 "api/v2/members"
+    Then 預期得到 HttpStatusCode 為 "204"
     Then 預期資料庫已存在 Member 資料為
       | Email             | Name | Age |
       | user@example.com  | 張三  | 25  |
@@ -1365,7 +1357,7 @@ Given 調用端已準備 Body 參數(Json)
 
 #### 建立假端點(模擬外部 API)
 ```gherkin
-Given 建立假端點,HttpMethod = "POST",URL = "/external/api/notify",StatusCode = "200",ResponseContent =
+Given 建立假端點,HttpMethod = "POST"，URL = "/external/api/notify"，StatusCode = "200"，ResponseContent =
 """
 {
   "success": true
@@ -1375,14 +1367,14 @@ Given 建立假端點,HttpMethod = "POST",URL = "/external/api/notify",StatusCod
 
 #### 執行 HTTP 請求
 ```gherkin
-When 調用端發送 "POST" 請求至 "api/v1/members"
-When 調用端發送 "GET" 請求至 "api/v1/members/123"
+When 調用端發送 "POST" 請求至 "api/v2/members"
+When 調用端發送 "GET" 請求至 "api/v2/members:offset"
 ```
 
 #### 驗證 HTTP 狀態碼
 ```gherkin
 Then 預期得到 HttpStatusCode 為 "200"
-Then 預期得到 HttpStatusCode 為 "201"
+Then 預期得到 HttpStatusCode 為 "204"
 Then 預期得到 HttpStatusCode 為 "400"
 Then 預期得到 HttpStatusCode 為 "404"
 Then 預期得到 HttpStatusCode 為 "409"
@@ -1458,7 +1450,7 @@ JobBank1111.Testing.Common/
 
 ### 🔒 核心原則
 1. **BDD 優先**:所有 API 功能都應有對應的 BDD 測試
-2. **Docker 優先**:優先使用 Testcontainers,避免 Mock
+2. **Docker 優先**:資料庫與 Redis 一律用 Testcontainers
 3. **資料隔離**:每個情境前清空資料,確保測試獨立性
 4. **真實管線**:透過 WebApplicationFactory 執行完整 HTTP 管線
 5. **禁止直接測試 Controller**:不可實例化 Controller 進行單元測試

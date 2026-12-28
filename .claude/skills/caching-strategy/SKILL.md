@@ -83,6 +83,7 @@ product:list:category:electronics  # 分類商品列表
 ### 2. 事件型失效 (主動清除)
 **資料修改時立即移除相關快取鍵**。範本的 [ICacheProvider](../../../dotnet-project-template/src/be/JobBank1111.Infrastructure/Caching/ICacheProvider.cs) 與 `IDistributedCache` 只能依完整鍵移除，不支援萬用字元或標籤批次清除：
 ```csharp
+// cache 是 IDistributedCache；ICacheProvider.RemoveAsync 不接受 CancellationToken
 await cache.RemoveAsync(nameof(CacheKeys.MemberData), cancel);
 ```
 
@@ -124,6 +125,8 @@ var cacheKey = $"{VERSION}:member:email:test@example.com";
   - [ ] 是否有降級方案（快取不可用時）？
 
 ## 常見反模式（避免）
+
+以下程式僅為示意，方法簽章不對應範本的快取介面。
 
 ### ❌ 反模式 1: 快取所有數據
 ```csharp

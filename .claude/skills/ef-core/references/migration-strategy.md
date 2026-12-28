@@ -78,10 +78,10 @@
 
 #### ✅ 推薦格式
 ```
-YYYYMMDD_HHmmss_DescriptiveAction.cs
-20250710_143022_AddMemberTable.cs
-20250710_150530_AddIndexToOrdersTable.cs
-20250711_091045_RenameMemberNameColumn.cs
+YYYYMMDDHHmmss_DescriptiveAction.cs
+20250710143022_AddMemberTable.cs
+20250710150530_AddIndexToOrdersTable.cs
+20250711091045_RenameMemberNameColumn.cs
 ```
 
 #### 好的 Migration 名稱
@@ -102,10 +102,13 @@ YYYYMMDD_HHmmss_DescriptiveAction.cs
 # 基本用法
 task ef-migration-add MIGRATION_NAME=AddMemberTable
 
-# 這會產生兩個檔案：
-# - Migrations/20250710_143022_AddMemberTable.cs (增加變更)
-# - Migrations/20250710_143022_AddMemberTable.Designer.cs (快照)
+# 這會產生：
+# - Migrations/20250710143022_AddMemberTable.cs (增加變更)
+# - Migrations/20250710143022_AddMemberTable.Designer.cs (該 Migration 的中繼資料)
+# - Migrations/MemberDbContextModelSnapshot.cs (建立或更新模型快照)
 ```
+
+⚠️ 兩個 Migration task 需先加入 `IDesignTimeDbContextFactory<MemberDbContext>`，範本尚未提供（#3）。
 
 #### 更新資料庫
 ```bash
@@ -114,15 +117,15 @@ task ef-database-update
 
 ```
 
-`task ef-database-update` 不接受目標 Migration 名稱。要套用或回滾到指定的 Migration，先在 `Taskfile.yml` 新增對應的 task（EF Core 指令一律透過 Taskfile 執行）。
+`task ef-database-update` 不接受目標 Migration 名稱。要套用或回滾到指定的 Migration，底層指令是 `dotnet ef database update <名稱>`（`0` 代表全部回滾）；先在 `Taskfile.yml` 包成 task 再使用（EF Core 指令一律透過 Taskfile 執行）。
 
 ### 暫存與版本控制
 
 #### ✅ 應該提交的
 ```
-Migrations/20250710_143022_AddMemberTable.cs (Up/Down 邏輯)
-Migrations/20250710_143022_AddMemberTable.Designer.cs (快照)
-Migrations/MigrationSnapshot.cs (目前最新狀態)
+Migrations/20250710143022_AddMemberTable.cs (Up/Down 邏輯)
+Migrations/20250710143022_AddMemberTable.Designer.cs (該 Migration 的中繼資料)
+Migrations/MemberDbContextModelSnapshot.cs (模型快照)
 ```
 
 #### ❌ 不應該提交的
@@ -141,10 +144,10 @@ bin/ (編譯輸出)
 
 ### 大表遷移策略
 
-#### 問題：大表鎖定造成停機
+#### 問題：大表變更可能長時間鎖定
 ```csharp
-// ❌ 危險：整個資料表被鎖定
-public override void Up(MigrationBuilder migrationBuilder)
+// ⚠️ 部分版本會重寫整張表，先確認
+protected override void Up(MigrationBuilder migrationBuilder)
 {
     migrationBuilder.AddColumn<string>(
         name: "NewColumn",
@@ -152,7 +155,7 @@ public override void Up(MigrationBuilder migrationBuilder)
         type: "nvarchar(255)",
         nullable: false,
         defaultValue: "");
-    // 對 1,000 萬筆訂單的表，造成 30 秒鎖定！
+    // 是否重寫資料表取決於資料庫與版本
 }
 ```
 
@@ -160,7 +163,7 @@ public override void Up(MigrationBuilder migrationBuilder)
 
 ```csharp
 // 步驟 1：新增新欄位（允許 NULL）
-public override void Up(MigrationBuilder migrationBuilder)
+protected override void Up(MigrationBuilder migrationBuilder)
 {
     migrationBuilder.AddColumn<string>(
         name: "NewColumn",
@@ -171,7 +174,7 @@ public override void Up(MigrationBuilder migrationBuilder)
 
 // 步驟 2：背景 Job 逐批填充資料
 // 步驟 3：後續 Migration 中設為 NOT NULL
-public override void Up(MigrationBuilder migrationBuilder)
+protected override void Up(MigrationBuilder migrationBuilder)
 {
     migrationBuilder.AlterColumn<string>(
         name: "NewColumn",
@@ -192,7 +195,7 @@ migrationBuilder.CreateIndex(name: "IX_NewIndex", table: "Orders", columns: new[
 
 #### ✅ 線上建置索引（僅 SQL Server）
 ```csharp
-public override void Up(MigrationBuilder migrationBuilder)
+protected override void Up(MigrationBuilder migrationBuilder)
 {
     // SQL Server 特定語法：ONLINE = ON（需支援線上索引作業的版本，例如 Enterprise、Developer、Azure SQL）
     migrationBuilder.Sql(
@@ -204,11 +207,13 @@ public override void Up(MigrationBuilder migrationBuilder)
 }
 ```
 
+PostgreSQL 線上建索引改用 `CREATE INDEX CONCURRENTLY`，而且不能在交易內執行：`migrationBuilder.Sql(..., suppressTransaction: true)`。
+
 ### 陷阱
 
 | 陷阱 | 原因 | 解決方案 |
 |-----|------|--------|
-| **添加 NOT NULL 欄位無預設值** | 資料庫鎖定 | 先允許 NULL，後續再修改 |
+| **添加 NOT NULL 欄位無預設值** | 既有資料列會讓 Migration 失敗 | 先允許 NULL，後續再修改 |
 | **重新命名欄位** | 應用程式中斷 | 使用別名，並行支援新舊名稱 |
 | **刪除索引後新增** | 暫時性能下降 | 先新增，後續再刪除舊索引 |
 | **變更欄位類型** | 資料遺失風險 | 建立新欄位，資料轉移，刪除舊欄位 |
@@ -227,7 +232,7 @@ public class Order
     public string? OldStatusCode { get; set; }
     
     // 新欄位（使用中）
-    public OrderStatus NewStatus { get; set; }
+    public OrderStatus? NewStatus { get; set; } // 回填完成前是 null
 }
 ```
 
@@ -246,7 +251,7 @@ WHERE NewStatus IS NULL
 
 #### 階段 3：清理期（移除舊欄位）
 ```csharp
-public override void Up(MigrationBuilder migrationBuilder)
+protected override void Up(MigrationBuilder migrationBuilder)
 {
     migrationBuilder.DropColumn(name: "OldStatusCode", table: "Orders");
 }
@@ -289,8 +294,8 @@ git pull
 git checkout feature-branch
 git rebase main
 
-# 3. 移除衝突的 Migration（保留最新的）
-git rm Migrations/20250710_Conflicting_*
+# 3. 移除本分支尚未合併的衝突 Migration（已合併的不可刪改）
+git rm Migrations/*_Conflicting*
 
 # 4. 重新產生 Migration
 task ef-migration-add MIGRATION_NAME=ConsolidatedChanges
@@ -299,29 +304,19 @@ task ef-migration-add MIGRATION_NAME=ConsolidatedChanges
 ### 問題 3：資料庫與程式碼不同步
 
 **症狀**：Model Snapshot 與實際資料庫結構不符
-**解決方案**：
-```bash
-# 移除所有本機 Migration
-rm -r Migrations
-
-# 重新掃描現有資料庫
-task ef-codegen
-
-# 驗證
-dotnet ef migrations list
-```
+**解決方案**：比對差異後新增一個修正用的 Migration，不刪除或改寫已合併的 Migration。
 
 ### 問題 4：回滾後無法前進
 
 **症狀**：回滾後重新套用 Migration 失敗
 **解決方案**：
-```bash
-# 檢查 __EFMigrationsHistory
+```sql
+-- 檢查 __EFMigrationsHistory
 SELECT * FROM __EFMigrationsHistory;
 
-# 如果需要手動清理
+-- 如果需要手動清理：先備份，且只指定單一 MigrationId
 DELETE FROM __EFMigrationsHistory 
-WHERE MigrationId LIKE '20250710%';
+WHERE MigrationId = '20250710143022_AddMemberTable';
 ```
 
 ## 最佳實踐檢查清單

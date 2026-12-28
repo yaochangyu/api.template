@@ -36,7 +36,7 @@ description: 中介軟體實作技能，協助開發者實作符合專案規範�
 
 - `TraceContextMiddleware`：TraceId、身分、TraceContext
 - `MeasurementMiddleware`：記錄請求耗時
-- `ExceptionHandlingMiddleware`：未捕捉例外記錄一次並回 500
+- `ExceptionHandlingMiddleware`：未捕捉例外記錄一次並回 500（範本整體目前會記兩次，見架構頁）
 - `RequestParameterLoggerMiddleware`：記錄請求參數
 
 ## 參考文件

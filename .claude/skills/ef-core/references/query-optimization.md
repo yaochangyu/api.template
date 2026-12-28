@@ -89,6 +89,8 @@ var members = await dbContext.Members
 // 執行 SQL：複雜的多表 JOIN
 ```
 
+同時 Include 多個集合時加 `AsSplitQuery()`；代價是多次查詢，需要一致性時放在交易內。
+
 ### 策略 2：Join + Select（投影）
 
 #### 優點

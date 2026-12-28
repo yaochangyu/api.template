@@ -65,7 +65,7 @@
 **參考代碼**：
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  JobBank1111.Job.WebAPI/Member/MemberController.cs
+  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberController.cs
 ```
 
 ---

@@ -58,11 +58,11 @@ Feature: 會員註冊
 
 本節是測試替身的唯一說明處。
 
-- 資料庫與 Redis 用 Testcontainers 啟動的真實服務，不用 InMemory 或 SQLite 代替。
+- 資料庫與 Redis 用真實服務（Testcontainers 或 CI 提供的同款服務），不用 InMemory 或 SQLite 代替。
 - 不 mock Repository 或 DbContext。
-- 只有外部服務用替身（HTTP 服務用 MockServer 容器）。
+- 替身只用於外部服務（HTTP 服務用 MockServer 容器），以及時間、識別碼、登入身分這類不固定的輸入。
 - 無法使用 Docker 時，需要資料庫的測試就無法執行，不改用 mock。
-- 需要容器的測試放整合測試專案，單元測試專案不依賴外部環境。
+- 單元測試只涵蓋不碰資料庫的邏輯（計算、轉換、對照），不依賴外部環境；Handler、Repository 需要資料庫的測試放整合測試專案。
 - 每個測試自行準備資料，測試前清空。
 
 ### API 測試必須使用 BDD
