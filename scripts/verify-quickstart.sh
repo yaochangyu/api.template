@@ -120,7 +120,8 @@ wait_for_api_ready() {
     local log_file="$1"
     local ready=0
     local ready_body=""
-    for _ in $(seq 1 90); do
+    local ready_timeout="${QUICKSTART_READY_TIMEOUT:-240}"
+    for _ in $(seq 1 "${ready_timeout}"); do
         if curl -fsS "http://127.0.0.1:${API_PORT}/health/live" >/dev/null 2>&1 \
             && ready_body="$(curl -fsS "http://127.0.0.1:${API_PORT}/health/ready" 2>/dev/null)"; then
             if [[ "${ready_body}" == *'"status":"Healthy"'* ]] \

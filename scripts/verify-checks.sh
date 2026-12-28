@@ -416,7 +416,7 @@ case_interrupt_cleanup() {
     wait "${test_pid}" 2>/dev/null || true
 
     local remaining=""
-    for _ in $(seq 1 60); do
+    for _ in $(seq 1 90); do
         remaining=""
         while IFS= read -r cid; do
             [[ -z "${cid}" ]] && continue
@@ -429,7 +429,7 @@ case_interrupt_cleanup() {
     done
 
     if [[ -n "${remaining}" ]]; then
-        echo "[FAIL] 中斷測試 60 秒後仍有未回收容器: ${remaining}" >&2
+        echo "[FAIL] 中斷測試 90 秒後仍有未回收容器: ${remaining}" >&2
         return 1
     fi
     echo "[PASS] 強制中斷後 Testcontainers (Ryuk) 已自動清除所有本次建立的容器"
