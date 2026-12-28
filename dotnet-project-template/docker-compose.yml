@@ -2,7 +2,7 @@
   mssql:
     image: mcr.microsoft.com/mssql/server:2019-latest
     ports:
-      - "${SQL_PORT:-1433}:1433"
+      - "127.0.0.1:${SQL_PORT:-1433}:1433"
     environment:
       - ACCEPT_EULA=Y
       - MSSQL_SA_PASSWORD=${MSSQL_SA_PASSWORD:-pass@w0rd1~}
@@ -20,7 +20,7 @@
   seq:
     image: datalust/seq:latest
     ports:
-      - "${SEQ_PORT:-5341}:5341"
+      - "127.0.0.1:${SEQ_PORT:-5341}:5341"
     environment:
       - ACCEPT_EULA=Y
       - SEQ_FIRSTRUN_NOAUTHENTICATION=true
@@ -28,7 +28,7 @@
   redis:
     image: redis:7.0
     ports:
-      - "${REDIS_PORT:-6379}:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 5s
@@ -39,7 +39,7 @@
   redis-admin:
     image: marian/rebrow
     ports:
-      - "${REDIS_ADMIN_PORT:-8006}:5001"
+      - "127.0.0.1:${REDIS_ADMIN_PORT:-8006}:5001"
     depends_on:
       redis:
         condition: service_healthy

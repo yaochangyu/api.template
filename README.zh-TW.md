@@ -26,7 +26,7 @@
 
    <!-- quickstart:commands:start -->
    ```bash
-   cp env/local.env.example env/local.env
+   [ -f env/local.env ] || cp env/local.env.example env/local.env
    task dev
    ```
    <!-- quickstart:commands:end -->
@@ -38,7 +38,7 @@
 
    <!-- quickstart:no-task:start -->
    ```bash
-   cp env/local.env.example env/local.env
+   [ -f env/local.env ] || cp env/local.env.example env/local.env
    docker compose --env-file env/local.env up -d --wait
    dotnet tool restore
    dotnet build src/be/JobBank1111.Job.Management.sln

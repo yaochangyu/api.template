@@ -119,6 +119,8 @@ task ef-database-update
 
 `task ef-database-update` 不接受目標 Migration 名稱。要套用或回滾到指定的 Migration，底層指令是 `dotnet ef database update <名稱>`（`0` 代表全部回滾）；先在 `Taskfile.yml` 包成 task 再使用（EF Core 指令一律透過 Taskfile 執行）。
 
+> **既有 `EnsureCreated` 資料庫升級**：若本機資料庫先前由 `EnsureCreated` 建立（無 `__EFMigrationsHistory`），執行 `task ef-database-update` 會因 `Member` 資料表已存在而失敗。本機開發可直接 `docker compose down -v` 重建；若需保留既有資料，請先建立 `__EFMigrationsHistory` 基準記錄（`InitialCreate`）並補上唯一索引 `UX_Member_Email` 與 `UX_Member_SequenceId`。
+
 ### 暫存與版本控制
 
 #### ✅ 應該提交的

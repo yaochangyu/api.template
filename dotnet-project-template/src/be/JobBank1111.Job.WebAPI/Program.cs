@@ -44,8 +44,7 @@ try
                                 var seqUrl = context.Configuration["SYS_SEQ_URL"];
                                 if (string.IsNullOrWhiteSpace(seqUrl))
                                 {
-                                    var seqPort = context.Configuration["SEQ_PORT"];
-                                    seqUrl = $"http://localhost:{(string.IsNullOrWhiteSpace(seqPort) ? "5341" : seqPort)}";
+                                    seqUrl = "http://localhost:5341";
                                 }
 
                                 config.WriteTo.Seq(seqUrl, restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Information,

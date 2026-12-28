@@ -20,6 +20,7 @@ export API_PORT="${API_PORT:-13127}"
 # 以環境變數覆寫連線字串與網址（不依賴 sed 改檔）
 export SYS_DATABASE_CONNECTION_STRING="Server=localhost,${SQL_PORT};Database=Member;User Id=SA;Password=pass@w0rd1~;TrustServerCertificate=True"
 export SYS_REDIS_URL="localhost:${REDIS_PORT}"
+export SYS_SEQ_URL="http://localhost:${SEQ_PORT}"
 export ASPNETCORE_URLS="http://127.0.0.1:${API_PORT}"
 
 if [[ -n "$(docker ps -aq --filter "label=com.docker.compose.project=${COMPOSE_PROJECT_NAME}")" ]]; then
@@ -83,9 +84,20 @@ extract_marked_block() {
     awk -v start="<!-- ${marker}:start -->" -v end="<!-- ${marker}:end -->" '
         $0 ~ start { in_block=1; found=1; next }
         $0 ~ end   { in_block=0; next }
-        in_block && $0 !~ /^```/ { print }
+        in_block && $0 !~ /^[[:space:]]*```/ {
+            sub(/^[[:space:]]+/, "")
+            print
+        }
         END { if (!found) exit 2 }
     ' "${file}"
+}
+
+ensure_port_free() {
+    local port="$1"
+    if (echo >"/dev/tcp/127.0.0.1/${port}") >/dev/null 2>&1; then
+        echo "API 埠 127.0.0.1:${port} 已被佔用，中止執行以避免連到他人服務" >&2
+        exit 1
+    fi
 }
 
 verify_compose_health() {
@@ -206,6 +218,10 @@ if [[ -z "${EN_NOTASK}" ]] || [[ "${EN_NOTASK}" != "${ZH_NOTASK}" ]]; then
     echo "README.md 與 README.zh-TW.md 的 quickstart:no-task 區塊內容為空或不一致" >&2
     exit 1
 fi
+if [[ "${EN_CMD}" == *'`'* ]] || [[ "${EN_NOTASK}" == *'`'* ]]; then
+    echo "擷取出的 quickstart 指令仍包含反引號，請檢查 README 程式碼區塊格式" >&2
+    exit 1
+fi
 
 RUN_SCRIPT="${WORK_DIR}/run-quickstart.sh"
 if command -v task >/dev/null 2>&1; then
@@ -218,6 +234,7 @@ fi
 chmod +x "${RUN_SCRIPT}"
 
 step "4/6 第一輪執行 README 快速開始指令並驗證健康檢查與會員 CRUD"
+ensure_port_free "${API_PORT}"
 COMPOSE_STARTED=1
 setsid bash "${RUN_SCRIPT}" >"${WORK_DIR}/api-r1.log" 2>&1 &
 API_PID=$!
