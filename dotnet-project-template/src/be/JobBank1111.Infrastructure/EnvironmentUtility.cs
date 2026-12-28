@@ -61,6 +61,12 @@ namespace JobBank1111.Infrastructure
                     value += $"={parts[i]}";
                 }
 
+                // 不覆蓋外部已設定的環境變數（符合標準 dotenv 語意）
+                if (Environment.GetEnvironmentVariable(key) is not null)
+                {
+                    continue;
+                }
+
                 Environment.SetEnvironmentVariable(key, value);
             }
         }

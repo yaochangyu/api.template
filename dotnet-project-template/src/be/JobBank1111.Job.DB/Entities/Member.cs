@@ -1,9 +1,6 @@
-﻿using System;
-using System.Collections.Generic;
-
 namespace JobBank1111.Job.DB;
 
-public partial class Member
+public class Member
 {
     public string Id { get; set; } = null!;
 

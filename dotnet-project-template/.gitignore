@@ -345,3 +345,6 @@ logs/
 .DS_Store
 *.zip
 
+
+# 本機環境設定檔（由 env/local.env.example 複製產生，不入版控）
+env/local.env

@@ -108,7 +108,7 @@ task ef-migration-add MIGRATION_NAME=AddMemberTable
 # - Migrations/MemberDbContextModelSnapshot.cs (建立或更新模型快照)
 ```
 
-⚠️ 兩個 Migration task 需先加入 `IDesignTimeDbContextFactory<MemberDbContext>`，範本尚未提供（#3）。
+`JobBank1111.Job.DB` 已內建 `MemberDbContextFactory`（實作 `IDesignTimeDbContextFactory<MemberDbContext>`）與 repo 內固定的 `dotnet-ef` local tool；執行 `task ef-migration-add` 與 `task ef-database-update` 時會透過 `Taskfile.yml` 載入 `env/local.env`。
 
 #### 更新資料庫
 ```bash

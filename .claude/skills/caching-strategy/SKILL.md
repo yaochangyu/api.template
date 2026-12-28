@@ -163,5 +163,5 @@ node .claude/skills/shared/FileResolver.js get-content \
 **Redis 配置**：
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  dotnet-project-template/env/local.env
+  dotnet-project-template/env/local.env.example
 ```

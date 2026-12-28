@@ -7,8 +7,11 @@
 ## 📋 快速開始
 
 ### 前置需求
-- .NET 8+ SDK
-- Docker & Docker Compose（用於資料庫與快取測試環境）
+- .NET 10 SDK
+- Docker & Docker Compose（`docker compose`，用於啟動 SQL Server、Redis 與 Seq）
+- [go-task](https://taskfile.dev/installation/)（`task`，選用 — 下方亦附不裝 `task` 的等效指令）
+  - macOS / Linux：`brew install go-task` 或 `sh -c "$(curl -fsSL https://taskfile.dev/install.sh)" -- -d -b ~/.local/bin`
+  - Windows：`winget install Task.Task`
 - Git
 
 ### 基本步驟
@@ -19,27 +22,59 @@
    cd api.template/dotnet-project-template
    ```
 
-2. **設定環境變數**
-   ```bash
-   cp env/local.env .env
-   # 編輯 .env 以設定本機資料庫連接字串、Redis 位址等
-   ```
+2. **準備本機設定並以單一指令啟動（`task dev`）**
 
-3. **啟動開發環境**
+   <!-- quickstart:commands:start -->
    ```bash
-   docker-compose up -d      # 啟動 SQL Server、Redis 等依賴
-   dotnet build               # 編譯解決方案
-   dotnet run --project src/be/JobBank1111.Job.WebAPI
+   cp env/local.env.example env/local.env
+   task dev
    ```
+   <!-- quickstart:commands:end -->
 
-4. **驗證 API 是否運行**
+   `task dev` 會依序啟動 SQL Server、Redis、Redis Admin 與 Seq（`docker compose --env-file env/local.env up -d --wait`）、還原 repo 內固定的 `dotnet-ef` local tool（`dotnet tool restore`）、執行 EF Core Migration（`task ef-database-update`），最後以 `--local` 啟動 WebAPI（`env/local.env` 已排除於版控外）。
+
+   <details>
+   <summary>未安裝 <code>task</code> 時的等效指令</summary>
+
+   <!-- quickstart:no-task:start -->
    ```bash
+   cp env/local.env.example env/local.env
+   docker compose --env-file env/local.env up -d --wait
+   dotnet tool restore
+   (cd src/be/JobBank1111.Job.DB && dotnet tool run dotnet-ef database update --context MemberDbContext)
+   dotnet build src/be/JobBank1111.Job.Management.sln
+   dotnet run --project src/be/JobBank1111.Job.WebAPI --no-build -- --local
+   ```
+   <!-- quickstart:no-task:end -->
+
+   </details>
+
+   > **覆寫埠號**：`docker-compose.yml` 支援以 `SQL_PORT`（預設 `1433`）、`REDIS_PORT`（預設 `6379`）、`REDIS_ADMIN_PORT`（預設 `8006`）、`SEQ_PORT`（預設 `5341`）與 `API_PORT`（預設 `9527`）覆寫對外埠號。修改 `env/local.env` 的埠號時，請一併更新同一檔案相鄰的 `SYS_DATABASE_CONNECTION_STRING`、`SYS_REDIS_URL`、`SYS_SEQ_URL` 與 `ASPNETCORE_URLS`（或直接以 shell 環境變數覆寫，環境變數優先於 `env/local.env`）。
+
+3. **驗證健康檢查與 API**
+   ```bash
+   # 程式活著（Liveness）-> 200 {"status":"Healthy"}
+   curl http://localhost:9527/health/live
+
+   # 相依服務可用（Readiness，檢查 SQL Server 與 Redis）-> 200 {"status":"Healthy","checks":{"sqlserver":{"status":"Healthy"},"redis":{"status":"Healthy"}}}
+   curl http://localhost:9527/health/ready
+
+   # OpenAPI 規格（Development 環境）
    curl http://localhost:9527/openapi/v1.json
+
+   # 新增與查詢會員（POST 回傳 204 No Content）
+   curl -i -X POST http://localhost:9527/api/v2/members \
+     -H "Content-Type: application/json" \
+     -d '{"email":"alice@example.com","name":"Alice","age":25}'
+
+   curl "http://localhost:9527/api/v2/members:offset" \
+     -H "x-page-size: 10" \
+     -H "x-page-index: 0"
    ```
 
-5. **執行測試**
+4. **執行測試**
    ```bash
-   dotnet test                # 執行所有單元與整合測試
+   dotnet test src/be/JobBank1111.Job.Management.sln   # 執行所有單元與整合測試
    ```
 
 ## 📁 目錄結構
@@ -75,11 +110,11 @@ api.template/
 │   │
 │   ├── env/                          # 環境配置
 │   │   ├── .template-config.json     # 範本配置
-│   │   └── local.env                 # 本機環境變數
+│   │   └── local.env.example         # 本機環境變數範例檔（複製為 local.env 使用）
 │   │
 │   ├── k8s/                          # Kubernetes 部署配置
-│   ├── docker-compose.yml            # 本機開發環境（DB、Redis）
-│   └── Taskfile.yml                  # 常用任務（編譯、測試、部署）
+│   ├── docker-compose.yml            # 本機開發環境（SQL Server、Redis、Seq）
+│   └── Taskfile.yml                  # 常用任務（dev、建置、測試、Migration）
 │
 ├── CLAUDE.md                         # AI 助理行為規則與計畫管理
 ├── tree.md                           # 完整檔案清單
@@ -189,22 +224,23 @@ HTTP Request
 
 ```bash
 # 開發
-dotnet build                                    # 編譯整個解決方案
-dotnet run --project src/be/JobBank1111.Job.WebAPI   # 啟動 API 伺服器
-dotnet watch run --project src/be/JobBank1111.Job.WebAPI  # 熱重載模式
+task dev                                                         # 一鍵啟動（compose + Migration + API）
+dotnet build src/be/JobBank1111.Job.Management.sln               # 編譯整個解決方案
+dotnet run --project src/be/JobBank1111.Job.WebAPI -- --local    # 讀取 env/local.env 啟動 API 伺服器
+dotnet watch run --project src/be/JobBank1111.Job.WebAPI -- --local  # 熱重載模式
 
 # 測試
-dotnet test                                     # 執行所有測試（單元 + 整合）
-dotnet test --filter FullyQualifiedName~Member # 執行特定測試
+dotnet test src/be/JobBank1111.Job.Management.sln                # 執行所有測試（單元 + 整合）
+dotnet test src/be/JobBank1111.Job.Management.sln --filter FullyQualifiedName~Member # 執行特定測試
 
-# 資料庫遷移（透過 Taskfile；需先加入設計階段的 DbContext 工廠，範本尚未提供，見 #3）
-task ef-migration-add MIGRATION_NAME=CreateMemberTable
+# 資料庫遷移（透過 Taskfile 使用 repo 內固定的 dotnet-ef 與 MemberDbContextFactory）
+task ef-migration-add MIGRATION_NAME=AddMemberTable
 task ef-database-update
 
 # Docker
-docker-compose up -d                            # 啟動本機開發環境
-docker-compose down                             # 關閉開發環境
-docker-compose logs -f                          # 查看容器日誌
+docker compose --env-file env/local.env up -d --wait             # 啟動本機開發環境
+docker compose down                                              # 關閉開發環境
+docker compose logs -f                                           # 查看容器日誌
 ```
 
 ## 🎯 開發政策

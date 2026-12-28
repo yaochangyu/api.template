@@ -1,10 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
 using Microsoft.EntityFrameworkCore;
 
 namespace JobBank1111.Job.DB;
 
-public partial class MemberDbContext : DbContext
+public class MemberDbContext : DbContext
 {
     public MemberDbContext(DbContextOptions<MemberDbContext> options)
         : base(options)
@@ -21,6 +19,9 @@ public partial class MemberDbContext : DbContext
 
             entity.ToTable("Member");
 
+            entity.HasIndex(e => e.Email, "UX_Member_Email").IsUnique();
+            entity.HasIndex(e => e.SequenceId, "UX_Member_SequenceId").IsUnique();
+
             entity.Property(e => e.Id)
                 .HasMaxLength(50)
                 .IsUnicode(false);
@@ -32,9 +33,5 @@ public partial class MemberDbContext : DbContext
             entity.Property(e => e.Name).HasMaxLength(20);
             entity.Property(e => e.SequenceId).ValueGeneratedOnAdd();
         });
-
-        OnModelCreatingPartial(modelBuilder);
     }
-
-    partial void OnModelCreatingPartial(ModelBuilder modelBuilder);
 }

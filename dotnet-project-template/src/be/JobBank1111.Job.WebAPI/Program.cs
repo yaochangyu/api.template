@@ -41,7 +41,14 @@ try
 
                             if (!context.HostingEnvironment.IsEnvironment("Testing"))
                             {
-                                config.WriteTo.Seq("http://localhost:5341", restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Information,
+                                var seqUrl = context.Configuration["SYS_SEQ_URL"];
+                                if (string.IsNullOrWhiteSpace(seqUrl))
+                                {
+                                    var seqPort = context.Configuration["SEQ_PORT"];
+                                    seqUrl = $"http://localhost:{(string.IsNullOrWhiteSpace(seqPort) ? "5341" : seqPort)}";
+                                }
+
+                                config.WriteTo.Seq(seqUrl, restrictedToMinimumLevel: Serilog.Events.LogEventLevel.Information,
                                     period: TimeSpan.FromSeconds(30), batchPostingLimit: 50);
                             }
 
@@ -73,6 +80,7 @@ try
     builder.Services.AddScoped<MemberRepository>();
     builder.Services.AddExternalApiHttpClient();
     builder.Services.AddDatabase();
+    builder.Services.AddAppHealthChecks();
     var app = builder.Build();
 
     // Configure the HTTP request pipeline.
@@ -91,6 +99,7 @@ try
     app.UseSerilogRequestLogging();
 
     app.MapControllers();
+    app.MapAppHealthChecks();
 
     app.Run();
     return 0;

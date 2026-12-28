@@ -7,8 +7,11 @@ A comprehensive .NET WebAPI development template implementing **Clean Architectu
 ## 📋 Quick Start
 
 ### Prerequisites
-- .NET 8+ SDK
-- Docker & Docker Compose (for database and cache test environments)
+- .NET 10 SDK
+- Docker & Docker Compose (`docker compose`, for SQL Server, Redis, and Seq)
+- [go-task](https://taskfile.dev/installation/) (`task`, optional — equivalent commands without `task` are provided below)
+  - macOS / Linux: `brew install go-task` or `sh -c "$(curl -fsSL https://taskfile.dev/install.sh)" -- -d -b ~/.local/bin`
+  - Windows: `winget install Task.Task`
 - Git
 
 ### Basic Steps
@@ -19,27 +22,59 @@ A comprehensive .NET WebAPI development template implementing **Clean Architectu
    cd api.template/dotnet-project-template
    ```
 
-2. **Configure environment variables**
-   ```bash
-   cp env/local.env .env
-   # Edit .env to set local database connection strings, Redis address, etc.
-   ```
+2. **Prepare local config and start with a single command (`task dev`)**
 
-3. **Start development environment**
+   <!-- quickstart:commands:start -->
    ```bash
-   docker-compose up -d      # Start SQL Server, Redis, etc.
-   dotnet build               # Build the solution
-   dotnet run --project src/be/JobBank1111.Job.WebAPI
+   cp env/local.env.example env/local.env
+   task dev
    ```
+   <!-- quickstart:commands:end -->
 
-4. **Verify API is running**
+   `task dev` starts SQL Server, Redis, Redis Admin, and Seq (`docker compose --env-file env/local.env up -d --wait`), restores the repo-local `dotnet-ef` tool (`dotnet tool restore`), applies EF Core migrations (`task ef-database-update`), and launches the WebAPI with `--local` (`env/local.env` is gitignored).
+
+   <details>
+   <summary>Without <code>task</code> (equivalent commands)</summary>
+
+   <!-- quickstart:no-task:start -->
    ```bash
+   cp env/local.env.example env/local.env
+   docker compose --env-file env/local.env up -d --wait
+   dotnet tool restore
+   (cd src/be/JobBank1111.Job.DB && dotnet tool run dotnet-ef database update --context MemberDbContext)
+   dotnet build src/be/JobBank1111.Job.Management.sln
+   dotnet run --project src/be/JobBank1111.Job.WebAPI --no-build -- --local
+   ```
+   <!-- quickstart:no-task:end -->
+
+   </details>
+
+   > **Port Overrides**: `docker-compose.yml` supports `SQL_PORT` (default `1433`), `REDIS_PORT` (default `6379`), `REDIS_ADMIN_PORT` (default `8006`), `SEQ_PORT` (default `5341`), and `API_PORT` (default `9527`). When changing ports in `env/local.env`, update the adjacent `SYS_DATABASE_CONNECTION_STRING`, `SYS_REDIS_URL`, `SYS_SEQ_URL`, and `ASPNETCORE_URLS` in `env/local.env` together (or override them via shell environment variables, which take precedence over `env/local.env`).
+
+3. **Verify health checks & API**
+   ```bash
+   # Liveness (app is alive) -> 200 {"status":"Healthy"}
+   curl http://localhost:9527/health/live
+
+   # Readiness (SQL Server & Redis are reachable) -> 200 {"status":"Healthy","checks":{"sqlserver":{"status":"Healthy"},"redis":{"status":"Healthy"}}}
+   curl http://localhost:9527/health/ready
+
+   # OpenAPI specification (Development environment)
    curl http://localhost:9527/openapi/v1.json
+
+   # Create & query a member (POST returns 204 No Content)
+   curl -i -X POST http://localhost:9527/api/v2/members \
+     -H "Content-Type: application/json" \
+     -d '{"email":"alice@example.com","name":"Alice","age":25}'
+
+   curl "http://localhost:9527/api/v2/members:offset" \
+     -H "x-page-size: 10" \
+     -H "x-page-index: 0"
    ```
 
-5. **Run tests**
+4. **Run tests**
    ```bash
-   dotnet test                # Execute all unit and integration tests
+   dotnet test src/be/JobBank1111.Job.Management.sln   # Execute all unit and integration tests
    ```
 
 ## 📁 Directory Structure
@@ -75,11 +110,11 @@ api.template/
 │   │
 │   ├── env/                          # Environment configuration
 │   │   ├── .template-config.json     # Template configuration
-│   │   └── local.env                 # Local environment variables
+│   │   └── local.env.example         # Local environment variables template (copy to local.env)
 │   │
 │   ├── k8s/                          # Kubernetes deployment configuration
-│   ├── docker-compose.yml            # Local development environment (DB, Redis)
-│   └── Taskfile.yml                  # Common tasks (build, test, deploy)
+│   ├── docker-compose.yml            # Local development environment (SQL Server, Redis, Seq)
+│   └── Taskfile.yml                  # Common tasks (dev, build, test, migrations)
 │
 ├── CLAUDE.md                         # AI assistant behavior rules & plan management
 ├── tree.md                           # Complete file listing
@@ -189,22 +224,23 @@ Consult corresponding documentation based on your task:
 
 ```bash
 # Development
-dotnet build                                    # Build the entire solution
-dotnet run --project src/be/JobBank1111.Job.WebAPI   # Start API server
-dotnet watch run --project src/be/JobBank1111.Job.WebAPI  # Hot reload mode
+task dev                                                         # One-command start (compose + migrations + API)
+dotnet build src/be/JobBank1111.Job.Management.sln               # Build the entire solution
+dotnet run --project src/be/JobBank1111.Job.WebAPI -- --local    # Start API server with env/local.env
+dotnet watch run --project src/be/JobBank1111.Job.WebAPI -- --local  # Hot reload mode
 
 # Testing
-dotnet test                                     # Execute all tests (unit + integration)
-dotnet test --filter FullyQualifiedName~Member # Run specific test
+dotnet test src/be/JobBank1111.Job.Management.sln                # Execute all tests (unit + integration)
+dotnet test src/be/JobBank1111.Job.Management.sln --filter FullyQualifiedName~Member # Run specific test
 
-# Database migrations (via Taskfile; needs a design-time DbContext factory, not yet provided, see #3)
-task ef-migration-add MIGRATION_NAME=CreateMemberTable
+# Database migrations (via Taskfile using repo-local dotnet-ef and MemberDbContextFactory)
+task ef-migration-add MIGRATION_NAME=AddMemberTable
 task ef-database-update
 
 # Docker
-docker-compose up -d                            # Start local development environment
-docker-compose down                             # Stop development environment
-docker-compose logs -f                          # View container logs
+docker compose --env-file env/local.env up -d --wait             # Start local development environment
+docker compose down                                              # Stop development environment
+docker compose logs -f                                           # View container logs
 ```
 
 ## 🎯 Development Policy
