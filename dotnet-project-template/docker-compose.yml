@@ -23,6 +23,7 @@
       - "${SEQ_PORT:-5341}:5341"
     environment:
       - ACCEPT_EULA=Y
+      - SEQ_FIRSTRUN_NOAUTHENTICATION=true
 
   redis:
     image: redis:7.0

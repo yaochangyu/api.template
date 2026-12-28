@@ -11,8 +11,9 @@ tasks:
     cmds:
       - docker compose --env-file env/local.env up -d --wait
       - dotnet tool restore
+      - dotnet build src/be/JobBank1111.Job.Management.sln
       - task: ef-database-update
-      - dotnet run --project src/be/JobBank1111.Job.WebAPI -- --local
+      - dotnet run --project src/be/JobBank1111.Job.WebAPI --no-build -- --local
 
   dev-init:
     desc: Init development environment

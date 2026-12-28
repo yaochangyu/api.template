@@ -41,8 +41,8 @@ A comprehensive .NET WebAPI development template implementing **Clean Architectu
    cp env/local.env.example env/local.env
    docker compose --env-file env/local.env up -d --wait
    dotnet tool restore
-   (cd src/be/JobBank1111.Job.DB && dotnet tool run dotnet-ef database update --context MemberDbContext)
    dotnet build src/be/JobBank1111.Job.Management.sln
+   (cd src/be/JobBank1111.Job.DB && dotnet tool run dotnet-ef database update --context MemberDbContext)
    dotnet run --project src/be/JobBank1111.Job.WebAPI --no-build -- --local
    ```
    <!-- quickstart:no-task:end -->
