@@ -16,7 +16,7 @@ namespace JobBank1111.Job.WebAPI.IntegrationTest._04_SafeDefaults;
 public class 正式環境預設值Step : Steps
 {
     private const string ProdSinkKey = "ProdInMemoryLogSink";
-    private const string ExternalClientKey = "ExternalApiClient";
+    private const string CapturedTraceIdsKey = "CapturedTraceIds";
     private const string ProdFactoryKey = "ProdFactory";
 
     private readonly List<IDisposable> _disposables = [];
@@ -32,30 +32,40 @@ public class 正式環境預設值Step : Steps
         _disposables.Clear();
     }
 
-    [Given(@"初始化正式環境伺服器")]
-    public void Given初始化正式環境伺服器()
+    [Given(@"初始化已登入的正式環境伺服器")]
+    public void Given初始化已登入的正式環境伺服器()
     {
-        CreateProductionFactory(_ => { });
+        CreateAuthenticatedProductionFactory(_ => { });
     }
 
-    [Given(@"初始化附帶記憶體日誌的正式環境伺服器")]
-    public void Given初始化附帶記憶體日誌的正式環境伺服器()
+    [Given(@"初始化已登入且附帶記憶體日誌的正式環境伺服器")]
+    public void Given初始化已登入且附帶記憶體日誌的正式環境伺服器()
     {
         var sink = new InMemoryLogSink();
         this.ScenarioContext.Set(sink, ProdSinkKey);
-        CreateProductionFactory(services =>
+        CreateAuthenticatedProductionFactory(services =>
         {
             services.AddSingleton<ILogEventSink>(sink);
         });
     }
 
-    [Given(@"初始化會拋出未處理例外的正式環境伺服器")]
-    public void Given初始化會拋出未處理例外的正式環境伺服器()
+    [Given(@"初始化已登入且會拋出未處理例外的正式環境伺服器")]
+    public void Given初始化已登入且會拋出未處理例外的正式環境伺服器()
     {
-        CreateProductionFactory(services =>
+        CreateAuthenticatedProductionFactory(services =>
         {
             services.AddScoped<IUuidProvider, SensitiveThrowingUuidProvider>();
         });
+    }
+
+    [Given(@"初始化開發環境伺服器")]
+    public void Given初始化開發環境伺服器()
+    {
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder => builder.UseEnvironment("Development"));
+        _disposables.Add(factory);
+        this.ScenarioContext.SetHttpClient(factory.CreateClient());
+        this.ScenarioContext.SetServiceProvider(factory.Services);
     }
 
     [Given(@"初始化未登入的測試伺服器")]
@@ -72,15 +82,26 @@ public class 正式環境預設值Step : Steps
     [Given(@"SYS_SEQ_URL 未設定並啟動正式環境伺服器")]
     public void GivenSysSeqUrl未設定並啟動正式環境伺服器()
     {
+        CreateSeqTestFactory(null);
+    }
+
+    [Given(@"SYS_SEQ_URL 設定為 ""(.*)"" 並啟動正式環境伺服器")]
+    public void GivenSysSeqUrl設定為並啟動正式環境伺服器(string seqUrl)
+    {
+        CreateSeqTestFactory(seqUrl);
+    }
+
+    private void CreateSeqTestFactory(string? seqUrl)
+    {
         var originalSeqUrl = Environment.GetEnvironmentVariable("SYS_SEQ_URL");
         try
         {
-            Environment.SetEnvironmentVariable("SYS_SEQ_URL", null);
+            Environment.SetEnvironmentVariable("SYS_SEQ_URL", seqUrl);
             var factory = new WebApplicationFactory<Program>()
                 .WithWebHostBuilder(builder =>
                 {
                     builder.UseEnvironment("Production");
-                    builder.UseSetting("SYS_SEQ_URL", "");
+                    builder.UseSetting("SYS_SEQ_URL", seqUrl ?? "");
                 });
             _disposables.Add(factory);
             this.ScenarioContext.Set(factory, ProdFactoryKey);
@@ -93,24 +114,43 @@ public class 正式環境預設值Step : Steps
         }
     }
 
-    [When(@"以 TraceId ""(.*)"" 建立 externalApi 用戶端")]
-    public void When以TraceId建立externalApi用戶端(string traceId)
+    [When(@"以同一 externalApi 用戶端依序以 TraceId ""(.*)"" 與 ""(.*)"" 發送請求")]
+    public async Task When以同一ExternalApi用戶端依序發送請求(string traceId1, string traceId2)
     {
-        using var scope = this.ScenarioContext.GetServiceProvider().CreateScope();
-        var setter = scope.ServiceProvider.GetRequiredService<IContextSetter<TraceContext>>();
-        setter.Set(new TraceContext { TraceId = traceId, UserId = "yao" });
+        var capturingHandler = new CapturingPrimaryHandler();
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+                builder.ConfigureTestServices(services =>
+                {
+                    services.AddHttpClient("externalApi")
+                        .ConfigurePrimaryHttpMessageHandler(() => capturingHandler);
+                });
+            });
+        _disposables.Add(factory);
 
+        using var scope = factory.Services.CreateScope();
+        var setter = scope.ServiceProvider.GetRequiredService<IContextSetter<TraceContext>>();
         var httpClientFactory = scope.ServiceProvider.GetRequiredService<IHttpClientFactory>();
         var client = httpClientFactory.CreateClient("externalApi");
-        this.ScenarioContext.Set(client, ExternalClientKey);
+
+        setter.Set(new TraceContext { TraceId = traceId1, UserId = "yao" });
+        await client.GetAsync("/ping");
+
+        setter.Set(new TraceContext { TraceId = traceId2, UserId = "yao" });
+        await client.GetAsync("/ping");
+
+        this.ScenarioContext.Set(capturingHandler.CapturedTraceIds, CapturedTraceIdsKey);
     }
 
-    [Then(@"externalApi 用戶端預設標頭應包含 x-trace-id ""(.*)""")]
-    public void ThenExternalApi用戶端預設標頭應包含TraceId(string expectedTraceId)
+    [Then(@"externalApi 實際送出的兩次請求應分別帶出 x-trace-id ""(.*)"" 與 ""(.*)""")]
+    public void ThenExternalApi實際送出的兩次請求應分別帶出TraceId(string expected1, string expected2)
     {
-        var client = this.ScenarioContext.Get<HttpClient>(ExternalClientKey);
-        client.DefaultRequestHeaders.TryGetValues(SysHeaderNames.TraceId, out var values).Should().BeTrue();
-        values.Should().Contain(expectedTraceId);
+        var captured = this.ScenarioContext.Get<List<string[]>>(CapturedTraceIdsKey);
+        captured.Should().HaveCount(2);
+        captured[0].Should().Equal(expected1);
+        captured[1].Should().Equal(expected2);
     }
 
     [Then(@"回應標頭 ""(.*)"" 應等於 ""(.*)""")]
@@ -126,6 +166,22 @@ public class 正式環境預設值Step : Steps
     {
         var traceId = this.ScenarioContext.GetJsonNode()["traceId"]?.GetValue<string>();
         traceId.Should().NotBeNullOrWhiteSpace();
+    }
+
+    [Then(@"正式環境記憶體日誌應包含 EF Core SQL 指令日誌與 Serilog 請求日誌")]
+    public void Then正式環境記憶體日誌應包含Sql與請求日誌()
+    {
+        var sink = this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey);
+        sink.Events.Any(e =>
+            e.Properties.TryGetValue("SourceContext", out var sc)
+            && sc.ToString().Contains("Microsoft.EntityFrameworkCore.Database.Command", StringComparison.Ordinal)
+            && e.RenderMessage().Contains("Executed DbCommand", StringComparison.Ordinal))
+            .Should().BeTrue("應收到 EF Core SQL 指令日誌，避免因最低等級過濾造成假綠");
+
+        sink.Events.Any(e =>
+            e.Properties.TryGetValue("SourceContext", out var sc)
+            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal))
+            .Should().BeTrue("應收到 Serilog 請求日誌");
     }
 
     [Then(@"正式環境記憶體日誌不應包含 ""(.*)""")]
@@ -148,17 +204,45 @@ public class 正式環境預設值Step : Steps
         hasSeqSink.Should().BeFalse("SYS_SEQ_URL 未設定時不應建立 Seq 連線");
     }
 
-    private void CreateProductionFactory(Action<IServiceCollection> configureTestServices)
+    [Then(@"正式環境應註冊 Seq 日誌接收器")]
+    public void Then正式環境應註冊Seq日誌接收器()
+    {
+        var factory = this.ScenarioContext.Get<WebApplicationFactory<Program>>(ProdFactoryKey);
+        var serilogLogger = factory.Services.GetRequiredService<Serilog.ILogger>();
+        var hasSeqSink = ContainsSeqSink(serilogLogger, new HashSet<object>(ReferenceEqualityComparer.Instance));
+        hasSeqSink.Should().BeTrue("SYS_SEQ_URL 有設定時應註冊 Seq 接收器");
+    }
+
+    private void CreateAuthenticatedProductionFactory(Action<IServiceCollection> configureTestServices)
     {
         var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Production");
-                builder.ConfigureTestServices(configureTestServices);
+                builder.ConfigureTestServices(services =>
+                {
+                    services.AddSingleton<IStartupFilter>(new TestAuthStartupFilter("yao"));
+                    configureTestServices(services);
+                });
             });
         _disposables.Add(factory);
         this.ScenarioContext.SetHttpClient(factory.CreateClient());
         this.ScenarioContext.SetServiceProvider(factory.Services);
+    }
+
+    private sealed class CapturingPrimaryHandler : HttpMessageHandler
+    {
+        public List<string[]> CapturedTraceIds { get; } = [];
+
+        protected override Task<HttpResponseMessage> SendAsync(
+            HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var values = request.Headers.TryGetValues(SysHeaderNames.TraceId, out var v)
+                ? v.ToArray()
+                : [];
+            CapturedTraceIds.Add(values);
+            return Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK));
+        }
     }
 
     private static bool ContainsSeqSink(object? instance, HashSet<object> visited)

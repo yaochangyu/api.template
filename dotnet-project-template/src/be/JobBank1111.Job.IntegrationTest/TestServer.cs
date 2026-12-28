@@ -19,6 +19,7 @@ public class TestServer(DateTimeOffset now,
         
         //模擬身分
         services.AddFakeContextAccessor(userId);
+        services.AddSingleton<IStartupFilter>(new TestAuthStartupFilter(userId));
         
         //模擬現在時間
         var fakeTimeProvider = new FakeTimeProvider(now);

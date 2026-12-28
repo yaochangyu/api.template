@@ -146,6 +146,16 @@ Feature: 會員查詢與新增
         Then 預期回傳內容中路徑 "$.name" 的"字串等於" "v1user"
         Then 預期回傳內容中路徑 "$.age" 的"數值等於" "22"
         Then 預期回傳內容中路徑 "$.createdBy" 的"字串等於" "yao"
+        Then 預期回傳內容中路徑 "$.createdAt" 的"時間等於" "2000-01-01T00:00:00+00:00"
+
+    Scenario: v1 新增會員本文無效時回 400 ValidationError
+        Given 調用端已準備 Body 參數(Json)
+        """
+        { "email": "a@b.com", "name": "n", "age": "not-a-number" }
+        """
+        When 調用端發送 "POST" 請求至 "api/v1/members"
+        Then 預期得到 HttpStatusCode 為 "400"
+        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "ValidationError"
 
     Scenario: 重複 Email 新增會員回 409
         Given 資料庫已存在 Member 資料

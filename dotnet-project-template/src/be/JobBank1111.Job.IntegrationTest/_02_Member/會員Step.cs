@@ -222,6 +222,22 @@ public class 會員Step : Steps
         Assert.Fail("10 秒內 Redis 沒有任何快取鍵");
     }
 
+    [Then(@"分頁快取不應被寫入")]
+    public async Task Then分頁快取不應被寫入()
+    {
+        await using var redis = await ConnectRedisAsync();
+        var server = redis.GetServer(redis.GetEndPoints().Single());
+        (await server.DatabaseSizeAsync()).Should().Be(0, "無效分頁參數不應寫入 Redis 快取");
+    }
+
+    [Then(@"預期回傳內容中路徑 ""(.*)"" 不為空")]
+    public void Then預期回傳內容中路徑不為空(string path)
+    {
+        var jsonNode = this.ScenarioContext.GetJsonNode();
+        var value = Json.Path.JsonPath.Parse(path).Evaluate(jsonNode).Matches.Single().Value?.GetValue<string>();
+        value.Should().NotBeNullOrWhiteSpace($"路徑 {path} 應有非空值");
+    }
+
     [Then(@"預期回傳的會員 Id 依序為 ""(.*)""")]
     public void Then預期回傳的會員Id依序為(string expected)
     {

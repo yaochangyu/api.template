@@ -3,6 +3,7 @@ using JobBank1111.Infrastructure;
 using JobBank1111.Job.DB;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -67,9 +68,11 @@ public class 日誌與敏感資料Step : Steps
         var now = this.ScenarioContext.GetUtcNow()!.Value;
         var provider = new CompetingUuidProvider(() =>
         {
-            using var scope = this.ScenarioContext.GetServiceProvider().CreateScope();
-            var dbFactory = scope.ServiceProvider.GetRequiredService<Microsoft.EntityFrameworkCore.IDbContextFactory<MemberDbContext>>();
-            using var dbContext = dbFactory.CreateDbContext();
+            // 使用獨立 DbContext（不掛測試伺服器的 ILoggerFactory），避免競爭者 SQL 寫入受測日誌 sink
+            var options = new DbContextOptionsBuilder<MemberDbContext>()
+                .UseSqlServer(Environment.GetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING)))
+                .Options;
+            using var dbContext = new MemberDbContext(options);
             dbContext.Members.Add(new DB.Member
             {
                 Id = id,
@@ -117,6 +120,39 @@ public class 日誌與敏感資料Step : Steps
     {
         var actual = this.ScenarioContext.Get<int>(CancelledStatusCodeKey);
         actual.Should().Be(expectedStatusCode);
+    }
+
+    [Given(@"清空記憶體日誌")]
+    public void Given清空記憶體日誌()
+    {
+        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
+        sink.Clear();
+    }
+
+    [Then(@"記憶體日誌應包含 EF Core SQL 指令日誌與 Serilog 請求日誌")]
+    public void Then記憶體日誌應包含Sql與請求日誌()
+    {
+        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
+        sink.Events.Any(e =>
+            e.Properties.TryGetValue("SourceContext", out var sc)
+            && sc.ToString().Contains("Microsoft.EntityFrameworkCore.Database.Command", StringComparison.Ordinal)
+            && e.RenderMessage().Contains("Executed DbCommand", StringComparison.Ordinal))
+            .Should().BeTrue("應收到 EF Core SQL 指令日誌，避免因最低等級過濾造成假綠");
+
+        sink.Events.Any(e =>
+            e.Properties.TryGetValue("SourceContext", out var sc)
+            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal))
+            .Should().BeTrue("應收到 Serilog 請求日誌");
+    }
+
+    [Then(@"記憶體日誌應包含 Serilog 請求日誌")]
+    public void Then記憶體日誌應包含Serilog請求日誌()
+    {
+        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
+        sink.Events.Any(e =>
+            e.Properties.TryGetValue("SourceContext", out var sc)
+            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal))
+            .Should().BeTrue("應收到 Serilog 請求日誌");
     }
 
     [Then(@"記憶體日誌至少應有 (\d+) 筆記錄")]

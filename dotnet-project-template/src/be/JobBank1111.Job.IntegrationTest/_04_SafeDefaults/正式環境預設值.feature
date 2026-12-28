@@ -1,11 +1,11 @@
-@production @safe-defaults
+@production @safe-defaults @member
 Feature: 正式環境安全預設值與基礎設施契約
     驗證 Production 環境不會暴露測試端點、不啟用敏感偵錯開關、
     錯誤回應不洩漏例外型別與堆疊、401 含 TraceId、externalApi 帶出 TraceId、
     以及 SYS_SEQ_URL 未設定時不連線 Seq。
 
     Scenario Outline: 正式環境呼叫不到測試端點
-        Given 初始化正式環境伺服器
+        Given 初始化已登入的正式環境伺服器
         When 調用端發送 "GET" 請求至 "<Url>"
         Then 預期得到 HttpStatusCode 為 "404"
 
@@ -15,18 +15,19 @@ Feature: 正式環境安全預設值與基礎設施契約
             | api/v1/tests:throw |
 
     Scenario: 正式環境不啟用敏感偵錯開關（日誌不含 SQL 參數值）
-        Given 初始化附帶記憶體日誌的正式環境伺服器
+        Given 初始化已登入且附帶記憶體日誌的正式環境伺服器
         Given 調用端已準備 Body 參數(Json)
         """
         { "email": "prod-sql-secret@example.com", "name": "正式環境機密姓名", "age": 30 }
         """
         When 調用端發送 "POST" 請求至 "api/v2/members"
         Then 預期得到 HttpStatusCode 為 "204"
+        Then 正式環境記憶體日誌應包含 EF Core SQL 指令日誌與 Serilog 請求日誌
         Then 正式環境記憶體日誌不應包含 "prod-sql-secret@example.com"
         Then 正式環境記憶體日誌不應包含 "正式環境機密姓名"
 
     Scenario: 正式環境未處理例外回應不含例外型別、訊息與堆疊
-        Given 初始化會拋出未處理例外的正式環境伺服器
+        Given 初始化已登入且會拋出未處理例外的正式環境伺服器
         Given 調用端已準備 Body 參數(Json)
         """
         { "email": "prod-err@example.com", "name": "正式環境錯誤", "age": 30 }
@@ -52,13 +53,32 @@ Feature: 正式環境安全預設值與基礎設施契約
         Then 回應標頭 "x-trace-id" 應等於 "trace-401-test"
         Then 預期回傳內容中路徑 "$.traceId" 的"字串等於" "trace-401-test"
 
-    Scenario: externalApi 用戶端能建立並帶出 TraceId
+    Scenario: Development 環境維持假登入行為
+        Given 初始化開發環境伺服器
+        When 調用端發送 "GET" 請求至 "api/v2/members:offset"
+        Then 預期得到 HttpStatusCode 為 "200"
+
+    Scenario Outline: 正式環境未登入時健康檢查端點可用
+        Given 初始化未登入的測試伺服器
+        When 調用端發送 "GET" 請求至 "<Url>"
+        Then 預期得到 HttpStatusCode 為 "200"
+
+        Examples:
+            | Url           |
+            | health/live   |
+            | health/ready  |
+
+    Scenario: externalApi 用戶端能建立並依請求帶出 TraceId 且重用不混用
         Given 初始化測試伺服器
             | Now                       | UserId |
             | 2000-01-01T00:00:00+00:00 | yao    |
-        When 以 TraceId "ext-trace-9527" 建立 externalApi 用戶端
-        Then externalApi 用戶端預設標頭應包含 x-trace-id "ext-trace-9527"
+        When 以同一 externalApi 用戶端依序以 TraceId "ext-trace-001" 與 "ext-trace-002" 發送請求
+        Then externalApi 實際送出的兩次請求應分別帶出 x-trace-id "ext-trace-001" 與 "ext-trace-002"
 
     Scenario: SYS_SEQ_URL 未設定時不連線 Seq
         Given SYS_SEQ_URL 未設定並啟動正式環境伺服器
         Then 正式環境不應註冊 Seq 日誌接收器
+
+    Scenario: SYS_SEQ_URL 有設定時應註冊 Seq 日誌接收器
+        Given SYS_SEQ_URL 設定為 "http://seq.test.invalid:5341" 並啟動正式環境伺服器
+        Then 正式環境應註冊 Seq 日誌接收器
