@@ -7,6 +7,7 @@ class TestAssistant
         Environment.SetEnvironmentVariable("JOB1111_ENVIRONMENT", "QA");
         Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
         Environment.SetEnvironmentVariable(nameof(EXTERNAL_API), "http://localhost:5000/api");
+        Environment.SetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE", "false");
     }
 
     public static void SetDbConnectionEnvironmentVariable(string connectionString)

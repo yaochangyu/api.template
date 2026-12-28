@@ -18,15 +18,7 @@ public static class DbContextExtensions
         SqlServerGenerateScript.OnlySupportLocal(dbContext.Database.GetConnectionString());
         // dbContext.Database.EnsureDeleted();
 
-        var migrations = dbContext.Database.GetMigrations();
-        if (migrations != null && migrations.Any())
-        {
-            dbContext.Database.Migrate();
-        }
-        else
-        {
-            dbContext.Database.EnsureCreated();
-        }
+        await dbContext.Database.MigrateAsync();
 
         await dbContext.Seed();
     }
