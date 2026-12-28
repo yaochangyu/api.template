@@ -267,10 +267,13 @@ public class 會員Step : Steps
 
     private void ReplaceHttpClient(Action<IServiceCollection> configureServices)
     {
-        var server = new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!)
-            .WithWebHostBuilder(builder => builder.ConfigureTestServices(configureServices));
+        var baseServer = this.ScenarioContext.TrackDisposable(
+            new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!));
+        var server = this.ScenarioContext.TrackDisposable(
+            baseServer.WithWebHostBuilder(builder => builder.ConfigureTestServices(configureServices)));
+        var client = this.ScenarioContext.TrackDisposable(server.CreateClient());
         this.ScenarioContext.SetTestServer(server);
-        this.ScenarioContext.SetHttpClient(server.CreateClient());
+        this.ScenarioContext.SetHttpClient(client);
         this.ScenarioContext.SetServiceProvider(server.Services);
     }
 

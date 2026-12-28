@@ -111,7 +111,7 @@ public class BaseStep : Steps
 
         for (var i = TestContainers.Count - 1; i >= 0; i--)
         {
-            await TestContainers[i].StopAsync();
+            await TestContainers[i].DisposeAsync();
         }
 
         TestContainers.Clear();
@@ -122,6 +122,12 @@ public class BaseStep : Steps
     {
         ClearData(ServiceProvider);
         return Task.CompletedTask;
+    }
+
+    [AfterScenario(Order = int.MaxValue)]
+    public void DisposeScenarioResources()
+    {
+        this.ScenarioContext.DisposeTrackedResources();
     }
 
     private static IServiceProvider CreateServiceProvider()
@@ -435,10 +441,11 @@ public class BaseStep : Steps
             this.ScenarioContext.SetUserId(userId);
         }
 
-        var server = new TestServer(
-            now ?? throw new InvalidOperationException("缺少 Now 設定"),
-            userId ?? string.Empty);
-        var httpClient = server.CreateClient();
+        var server = this.ScenarioContext.TrackDisposable(
+            new TestServer(
+                now ?? throw new InvalidOperationException("缺少 Now 設定"),
+                userId ?? string.Empty));
+        var httpClient = this.ScenarioContext.TrackDisposable(server.CreateClient());
         this.ScenarioContext.SetTestServer(server);
         this.ScenarioContext.SetHttpClient(httpClient);
         this.ScenarioContext.SetServiceProvider(server.Services);

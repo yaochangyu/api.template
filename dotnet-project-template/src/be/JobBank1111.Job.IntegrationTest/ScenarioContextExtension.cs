@@ -12,6 +12,35 @@ namespace JobBank1111.Job.WebAPI.IntegrationTest;
 
 public static class ScenarioContextExtension
 {
+    private const string DisposablesKey = "ScenarioDisposables";
+
+    public static T TrackDisposable<T>(this ScenarioContext context, T disposable) where T : IDisposable
+    {
+        if (!context.TryGetValue<List<IDisposable>>(DisposablesKey, out var list))
+        {
+            list = new List<IDisposable>();
+            context.Set(list, DisposablesKey);
+        }
+
+        list.Add(disposable);
+        return disposable;
+    }
+
+    public static void DisposeTrackedResources(this ScenarioContext context)
+    {
+        if (!context.TryGetValue<List<IDisposable>>(DisposablesKey, out var list))
+        {
+            return;
+        }
+
+        for (var i = list.Count - 1; i >= 0; i--)
+        {
+            list[i].Dispose();
+        }
+
+        list.Clear();
+    }
+
     public static T? GetOrDefault<T>(this ScenarioContext context, string key, T? defaultValue = default) =>
         context.ContainsKey(key) ? context.Get<T>(key) : defaultValue;
 

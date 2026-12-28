@@ -7,7 +7,6 @@ class TestAssistant
         Environment.SetEnvironmentVariable("JOB1111_ENVIRONMENT", "QA");
         Environment.SetEnvironmentVariable("ASPNETCORE_ENVIRONMENT", "Development");
         Environment.SetEnvironmentVariable(nameof(EXTERNAL_API), "http://localhost:5000/api");
-        Environment.SetEnvironmentVariable("DOTNET_HOSTBUILDER__RELOADCONFIGONCHANGE", "false");
     }
 
     public static void SetDbConnectionEnvironmentVariable(string connectionString)
@@ -48,7 +47,7 @@ class TestAssistant
 
     public static DateTime ToUtc(string time)
     {
-        var tempTime = DateTimeOffset.Parse(time);
+        var tempTime = DateTimeOffset.Parse(time, System.Globalization.CultureInfo.InvariantCulture);
         var utcTime = new DateTimeOffset(tempTime.DateTime, TimeSpan.Zero).UtcDateTime;
         return utcTime;
     }
