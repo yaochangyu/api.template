@@ -6,6 +6,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.StackExchangeRedis;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 using StackExchange.Redis;
@@ -97,11 +98,12 @@ public class 會員Step : Steps
         ReplaceHttpClient(services => services.AddSingleton<IUuidProvider>(new FixedUuidProvider(id)));
     }
 
-    [Given(@"建立資料庫連線時會發生非預期例外")]
-    public void Given建立資料庫連線時會發生非預期例外()
+    [Given(@"測試伺服器連不上 Redis")]
+    public void Given測試伺服器連不上Redis()
     {
-        ReplaceHttpClient(services =>
-            services.AddSingleton<IDbContextFactory<MemberDbContext>, ThrowingDbContextFactory>());
+        // 用真的 Redis 用戶端連到沒有服務的埠，不影響其他情境使用的容器
+        ReplaceHttpClient(services => services.PostConfigure<RedisCacheOptions>(options =>
+            options.Configuration = "127.0.0.1:1,abortConnect=false,connectTimeout=500,asyncTimeout=500"));
     }
 
     [When(@"直接以 MemberRepository 新增 Email ""(.*)""")]
@@ -288,10 +290,5 @@ public class 會員Step : Steps
             compete();
             return Guid.NewGuid().ToString();
         }
-    }
-
-    private class ThrowingDbContextFactory : IDbContextFactory<MemberDbContext>
-    {
-        public MemberDbContext CreateDbContext() => throw new NotSupportedException("非預期例外");
     }
 }

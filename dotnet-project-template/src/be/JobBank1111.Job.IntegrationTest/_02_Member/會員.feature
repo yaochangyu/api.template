@@ -100,6 +100,38 @@ Feature: 會員查詢與新增
             | false    | yao1    |
             | no-cache | changed |
             | true     | changed |
+            # no-cache 須放在後面：測試的 HttpClient 會重排指示詞，這樣才驗得到去空白
+            | no-store, no-cache | changed |
+
+    Scenario: 新增會員後下一次 offset 查詢立即看到新會員
+        Given 資料庫已存在 Member 資料
+            | Id | Email    | Name | Age |
+            | 1  | yao@9527 | yao1 | 18  |
+        Given Uuid 產生器固定回傳 "2"
+        When 調用端發送 "GET" 請求至 "api/v2/members:offset"
+        Then 分頁快取已寫入
+        Given 調用端已準備 Body 參數(Json)
+        """
+        { "email": "new@example.com", "name": "new", "age": 20 }
+        """
+        When 調用端發送 "POST" 請求至 "api/v2/members"
+        Then 預期得到 HttpStatusCode 為 "204"
+        Given 調用端已準備 Body 參數(Json)
+        """
+        """
+        When 調用端發送 "GET" 請求至 "api/v2/members:offset"
+        Then 預期得到 HttpStatusCode 為 "200"
+        Then 預期回傳的會員 Id 依序為 "1,2"
+
+    Scenario: Redis 失效時新增會員仍回 204
+        Given 測試伺服器連不上 Redis
+        Given 調用端已準備 Body 參數(Json)
+        """
+        { "email": "new@example.com", "name": "new", "age": 20 }
+        """
+        When 調用端發送 "POST" 請求至 "api/v2/members"
+        Then 預期得到 HttpStatusCode 為 "204"
+        Then 預期資料庫中 Email 為 "new@example.com" 的會員筆數為 1
 
     Scenario: 重複 Email 新增會員回 409
         Given 資料庫已存在 Member 資料
@@ -219,7 +251,8 @@ Feature: 會員查詢與新增
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "ValidationError"
         Then 預期回傳內容沒有 data
 
-        # v2 依序：非 Base64、非 JSON、非物件、缺序號、序號為文字、序號為 null
+        # v2 依序：非 Base64、非 JSON、非物件、缺序號、序號為文字、序號為 null、
+        # 序號 0、序號 -1、屬性名稱含不成對代理字元、屬性名稱重複
         Examples:
             | Ver | Token                                                |
             | v2  | not-base64!                                          |
@@ -228,6 +261,10 @@ Feature: 會員查詢與新增
             | v2  | e30=                                                 |
             | v2  | eyJsYXN0SWQiOiIxIiwibGFzdFNlcXVlbmNlSWQiOiJhYmMifQ== |
             | v2  | eyJsYXN0SWQiOiIxIiwibGFzdFNlcXVlbmNlSWQiOm51bGx9     |
+            | v2  | eyJsYXN0U2VxdWVuY2VJZCI6MH0=                         |
+            | v2  | eyJsYXN0U2VxdWVuY2VJZCI6LTF9                         |
+            | v2  | eyJcdWQ4MDAiOjEsImxhc3RTZXF1ZW5jZUlkIjoxfQ==         |
+            | v2  | eyJsYXN0U2VxdWVuY2VJZCI6MSwibGFzdFNlcXVlbmNlSWQiOjJ9 |
             | v1  | not-base64!                                          |
 
     Scenario: 新增會員時的非預期例外交給 ExceptionHandlingMiddleware
@@ -241,7 +278,7 @@ Feature: 會員查詢與新增
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
 
     Scenario Outline: 非預期例外由全域處理回應
-        Given 建立資料庫連線時會發生非預期例外
+        Given 資料庫的 Member 資料表暫時無法使用
         Given 調用端已準備 Body 參數(Json)
         """
         { "email": "private@example.com", "name": "new", "age": 20 }
@@ -267,14 +304,3 @@ Feature: 會員查詢與新增
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
         Then 預期回應內容不包含 "private@example.com"
         Then 預期回應內容不包含 "姓名超過"
-
-    Scenario: 查詢 Email 失敗的錯誤回應不帶出 Email
-        Given 資料庫的 Member 資料表暫時無法使用
-        Given 調用端已準備 Body 參數(Json)
-        """
-        { "email": "private@example.com", "name": "new", "age": 20 }
-        """
-        When 調用端發送 "POST" 請求至 "api/v2/members"
-        Then 預期得到 HttpStatusCode 為 "500"
-        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
-        Then 預期回應內容不包含 "private@example.com"
