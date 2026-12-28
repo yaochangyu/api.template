@@ -303,11 +303,11 @@ cd src/be/{ProjectName}.IntegrationTest
 
 # 核心測試框架
 dotnet add package xUnit --version 2.9.2
-dotnet add package Microsoft.AspNetCore.Mvc.Testing --version 8.0.0
+dotnet add package Microsoft.AspNetCore.Mvc.Testing --version 10.0.9
 
 # BDD 測試框架
-dotnet add package Reqnroll --version 2.1.1
-dotnet add package Reqnroll.xUnit --version 2.1.1
+dotnet add package Reqnroll --version 2.4.1
+dotnet add package Reqnroll.xUnit --version 2.4.1
 
 # Docker 測試容器
 dotnet add package Testcontainers --version 3.10.0
@@ -319,14 +319,15 @@ dotnet add package Refit --version 8.0.0
 dotnet add package System.Text.Json --version 8.0.0
 
 # JSON 驗證
-dotnet add package JsonDiffPatch.Net --version 2.3.0
+dotnet add package SystemTextJson.JsonDiffPatch.Xunit --version 2.0.0
+dotnet add package JsonPath.Net --version 1.1.6
 dotnet add package Newtonsoft.Json --version 13.0.3
 
 # 假資料產生
 dotnet add package Bogus --version 35.6.1
 
 # 時間模擬
-dotnet add package Microsoft.Extensions.TimeProvider.Testing --version 8.10.0
+dotnet add package Microsoft.Extensions.TimeProvider.Testing --version 10.7.0
 
 # 回到根目錄
 cd ../../..
@@ -340,11 +341,11 @@ cd src/be/{ProjectName}.IntegrationTest
 # 核心測試框架
 dotnet add package NUnit --version 4.0.1
 dotnet add package NUnit3TestAdapter --version 4.5.0
-dotnet add package Microsoft.AspNetCore.Mvc.Testing --version 8.0.0
+dotnet add package Microsoft.AspNetCore.Mvc.Testing --version 10.0.9
 
 # BDD 測試框架
-dotnet add package Reqnroll --version 2.1.1
-dotnet add package Reqnroll.NUnit --version 2.1.1
+dotnet add package Reqnroll --version 2.4.1
+dotnet add package Reqnroll.NUnit --version 2.4.1
 
 # Docker 測試容器與其他套件（同 xUnit）
 dotnet add package Testcontainers --version 3.10.0
@@ -352,10 +353,11 @@ dotnet add package Testcontainers.MsSql --version 3.10.0
 dotnet add package Testcontainers.Redis --version 3.10.0
 dotnet add package Refit --version 8.0.0
 dotnet add package System.Text.Json --version 8.0.0
-dotnet add package JsonDiffPatch.Net --version 2.3.0
+dotnet add package SystemTextJson.JsonDiffPatch.Xunit --version 2.0.0
+dotnet add package JsonPath.Net --version 1.1.6
 dotnet add package Newtonsoft.Json --version 13.0.3
 dotnet add package Bogus --version 35.6.1
-dotnet add package Microsoft.Extensions.TimeProvider.Testing --version 8.10.0
+dotnet add package Microsoft.Extensions.TimeProvider.Testing --version 10.7.0
 
 # 回到根目錄
 cd ../../..
@@ -369,11 +371,11 @@ cd src/be/{ProjectName}.IntegrationTest
 # 核心測試框架
 dotnet add package MSTest.TestFramework --version 3.2.0
 dotnet add package MSTest.TestAdapter --version 3.2.0
-dotnet add package Microsoft.AspNetCore.Mvc.Testing --version 8.0.0
+dotnet add package Microsoft.AspNetCore.Mvc.Testing --version 10.0.9
 
 # BDD 測試框架
-dotnet add package Reqnroll --version 2.1.1
-dotnet add package Reqnroll.MSTest --version 2.1.1
+dotnet add package Reqnroll --version 2.4.1
+dotnet add package Reqnroll.MSTest --version 2.4.1
 
 # Docker 測試容器與其他套件（同 xUnit）
 dotnet add package Testcontainers --version 3.10.0
@@ -381,10 +383,11 @@ dotnet add package Testcontainers.MsSql --version 3.10.0
 dotnet add package Testcontainers.Redis --version 3.10.0
 dotnet add package Refit --version 8.0.0
 dotnet add package System.Text.Json --version 8.0.0
-dotnet add package JsonDiffPatch.Net --version 2.3.0
+dotnet add package SystemTextJson.JsonDiffPatch.Xunit --version 2.0.0
+dotnet add package JsonPath.Net --version 1.1.6
 dotnet add package Newtonsoft.Json --version 13.0.3
 dotnet add package Bogus --version 35.6.1
-dotnet add package Microsoft.Extensions.TimeProvider.Testing --version 8.10.0
+dotnet add package Microsoft.Extensions.TimeProvider.Testing --version 10.7.0
 
 # 回到根目錄
 cd ../../..
@@ -409,27 +412,7 @@ cd ../../..
 
 ##### 步驟 4：配置測試環境
 
-建立 `appsettings.Test.json`（若需要）：
-
-```json
-{
-  "Logging": {
-    "LogLevel": {
-      "Default": "Information"
-    }
-  },
-  "TestContainers": {
-    "SqlServer": {
-      "Image": "mcr.microsoft.com/mssql/server:2022-latest",
-      "Port": 1433
-    },
-    "Redis": {
-      "Image": "redis:7-alpine",
-      "Port": 6379
-    }
-  }
-}
-```
+測試環境由容器與環境變數設定，做法見 [Testcontainers 設定指南](../bdd-testing/references/docker-testcontainers-setup.md)。
 
 #### 路徑 B：使用完整測試專案範本
 
@@ -528,7 +511,7 @@ src/be/{ProjectName}.IntegrationTest/
 
 ### Docker 優先測試策略
 - ✅ **真實環境**:使用 Testcontainers 提供真實 SQL Server、Redis、MockServer
-- ✅ **避免 Mock**:只在無法使用 Docker 的外部服務才使用 Mock
+- ✅ **替身範圍**:依[測試替身規則](../bdd-testing/SKILL.md#測試替身規則),不 mock Repository,替身只用於外部服務
 - ✅ **資料隔離**:每個測試獨立資料
 - ✅ **自動清理**:測試後自動清理資料
 - ✅ **並行支援**:利用 Docker 隔離特性支援測試並行執行
@@ -607,7 +590,7 @@ AI: 📋 配置摘要：
     - 測試專案名稱：JobBank1111.Job.IntegrationTest
     - 建立位置：src/be/JobBank1111.Job.IntegrationTest/
     - 加入方案：JobBank1111.sln（自動偵測）
-    - BDD 框架：Reqnroll.xUnit 2.1.1
+    - BDD 框架：Reqnroll.xUnit 2.4.1
     - Docker 容器：Testcontainers 3.10.0
 
 AI: 開始建立測試專案...
@@ -621,8 +604,8 @@ AI: 🔗 正在加入專案參考...
 
 AI: 📥 正在安裝 NuGet 套件...
     ✅ xUnit 2.9.2
-    ✅ Microsoft.AspNetCore.Mvc.Testing 8.0.0
-    ✅ Reqnroll.xUnit 2.1.1
+    ✅ Microsoft.AspNetCore.Mvc.Testing 10.0.9
+    ✅ Reqnroll.xUnit 2.4.1
     ✅ Testcontainers 3.10.0
     ✅ Testcontainers.MsSql 3.10.0
     ✅ Testcontainers.Redis 3.10.0
@@ -794,7 +777,7 @@ AI: 📋 配置摘要：
     - 測試專案名稱：JobBank1111.Job.IntegrationTest
     - 建立位置：src/be/JobBank1111.Job.IntegrationTest/
     - 加入方案：JobBank1111.sln
-    - BDD 框架：Reqnroll.xUnit 2.1.1
+    - BDD 框架：Reqnroll.xUnit 2.4.1
     - Docker 容器：Testcontainers 3.10.0
 
 AI: 開始建立測試專案...
@@ -808,8 +791,8 @@ AI: 🔗 正在加入專案參考...
 
 AI: 📥 正在安裝 NuGet 套件...
     ✅ xUnit 2.9.2
-    ✅ Microsoft.AspNetCore.Mvc.Testing 8.0.0
-    ✅ Reqnroll.xUnit 2.1.1
+    ✅ Microsoft.AspNetCore.Mvc.Testing 10.0.9
+    ✅ Reqnroll.xUnit 2.4.1
     ✅ Testcontainers 3.10.0
     ✅ Testcontainers.MsSql 3.10.0
     ✅ Testcontainers.Redis 3.10.0
@@ -926,6 +909,7 @@ public class TestServer(DateTimeOffset now, string userId)
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
+        builder.UseEnvironment("Testing");
         builder.ConfigureServices(this.ConfigureServices);
     }
 }
@@ -1127,23 +1111,11 @@ graph LR
 ☐ 所有測試結束後清空
 ```
 
-### 問題 4:測試替身選擇
+### 測試替身
 
-```
-請選擇測試替身策略:
+不詢問,依[測試替身規則](../bdd-testing/SKILL.md#測試替身規則)。
 
-1️⃣ Docker 優先(推薦)
-   ✅ 優先使用 Testcontainers(資料庫、Redis、MockServer)
-   ✅ 僅在無法使用 Docker 時才用 Mock(如第三方 API)
-   ✅ 真實環境,問題容易重現
-
-2️⃣ Mock 優先
-   ⚠️ 使用 Moq/NSubstitute 模擬所有依賴
-   ⚠️ 測試速度快,但與真實環境有差異
-   ❌ 不推薦用於 API 整合測試
-```
-
-### 問題 5:外部 API 模擬需求
+### 問題 4:外部 API 模擬需求
 
 ```
 是否需要模擬外部 API?
@@ -1556,25 +1528,25 @@ JobBank1111.Testing.Common/
 
 ### 核心測試架構
 - `JobBank1111.Job.IntegrationTest/BaseStep.cs`
-  - **取得**: `node .claude/skills/shared/FileResolver.js get-content JobBank1111.Job.IntegrationTest/BaseStep.cs`
+  - **取得**: `node .claude/skills/shared/FileResolver.js get-content dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/BaseStep.cs`
 - `JobBank1111.Job.IntegrationTest/TestServer.cs`
-  - **取得**: `node .claude/skills/shared/FileResolver.js get-content JobBank1111.Job.IntegrationTest/TestServer.cs`
+  - **取得**: `node .claude/skills/shared/FileResolver.js get-content dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/TestServer.cs`
 - `JobBank1111.Job.IntegrationTest/ScenarioContextExtension.cs`
-  - **取得**: `node .claude/skills/shared/FileResolver.js get-content JobBank1111.Job.IntegrationTest/ScenarioContextExtension.cs`
+  - **取得**: `node .claude/skills/shared/FileResolver.js get-content dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/ScenarioContextExtension.cs`
 - `JobBank1111.Job.IntegrationTest/DbContextExtensions.cs`
-  - **取得**: `node .claude/skills/shared/FileResolver.js get-content JobBank1111.Job.IntegrationTest/DbContextExtensions.cs`
+  - **取得**: `node .claude/skills/shared/FileResolver.js get-content dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/DbContextExtensions.cs`
 
 ### 測試基礎設施
 - `JobBank1111.Testing.Common/TestContainerFactory.cs`
-  - **取得**: `node .claude/skills/shared/FileResolver.js get-content JobBank1111.Testing.Common/TestContainerFactory.cs`
+  - **取得**: `node .claude/skills/shared/FileResolver.js get-content dotnet-project-template/src/be/JobBank1111.Testing.Common/TestContainerFactory.cs`
 - `JobBank1111.Testing.Common/MockServer/MockedServerAssistant.cs`
-  - **取得**: `node .claude/skills/shared/FileResolver.js get-content JobBank1111.Testing.Common/MockServer/MockedServerAssistant.cs`
+  - **取得**: `node .claude/skills/shared/FileResolver.js get-content dotnet-project-template/src/be/JobBank1111.Testing.Common/MockServer/MockedServerAssistant.cs`
 
 ### 測試範例
 - `JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature`
-  - **取得**: `node .claude/skills/shared/FileResolver.js get-content JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature`
+  - **取得**: `node .claude/skills/shared/FileResolver.js get-content dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature`
 - `JobBank1111.Job.IntegrationTest/_01_Demo/飯粒Step.cs`
-  - **取得**: `node .claude/skills/shared/FileResolver.js get-content JobBank1111.Job.IntegrationTest/_01_Demo/飯粒Step.cs`
+  - **取得**: `node .claude/skills/shared/FileResolver.js get-content dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒Step.cs`
 
 ### 📌 檔案可用性
 所有上述參考檔案都通過 FileResolver 自動取得。如果您：
@@ -1602,9 +1574,9 @@ node .claude/skills/shared/FileResolver.js list-cache
 
 ## 技術堆疊
 - **測試框架**:xUnit 2.9.2
-- **BDD 框架**:Reqnroll.xUnit 2.1.1
+- **BDD 框架**:Reqnroll.xUnit 2.4.1
 - **Docker 測試**:Testcontainers 3.10.0
-- **測試伺服器**:WebApplicationFactory (ASP.NET Core 8.0)
+- **測試伺服器**:WebApplicationFactory (ASP.NET Core 10)
 - **JSON 驗證**:Json.Path、System.Text.Json.JsonDiffPatch
 - **斷言庫**:FluentAssertions
 - **外部 API 模擬**:MockServer (Docker 容器)

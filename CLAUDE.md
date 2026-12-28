@@ -9,6 +9,7 @@
 
 - **此檔案** — AI 助理行為規則（強制互動、偵測機制、計畫管理）
 - [development-rules.md](./.claude/development-rules.md) — 開發規則（所有人需要）
+- [CODING_STANDARDS.md](./CODING_STANDARDS.md) — 程式審查標準（寫程式與審查時依此判定）
 - [decision-framework.md](./.claude/decision-framework.md) — 決策邏輯（特定工作流需要）
 
 ---

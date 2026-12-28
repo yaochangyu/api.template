@@ -68,7 +68,9 @@
 | **跨資料庫** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐ |
 | **學習曲線** | ⭐⭐⭐⭐ | ⭐⭐ |
 
-**本專案採用**：Code First
+**範本現況**：實體由反向工程產生（`task ef-codegen`，Database First）。新專案採用哪一種仍依[開發規則](../../../development-rules.md#2️⃣-資料庫相關操作)詢問。
+
+以下 SQL 與鎖定行為以 SQL Server 為例，其他資料庫需另行確認。
 
 ## Migration 版本控制
 
@@ -110,12 +112,9 @@ task ef-migration-add MIGRATION_NAME=AddMemberTable
 # 套用所有待處理的 Migration
 task ef-database-update
 
-# 套用特定數量的 Migration
-task ef-database-update --migration 20250710_143022_AddMemberTable
-
-# 回滾至特定 Migration
-task ef-database-update --migration 20250709_120000_PreviousMigration
 ```
+
+`task ef-database-update` 不接受目標 Migration 名稱。要套用或回滾到指定的 Migration，先在 `Taskfile.yml` 新增對應的 task（EF Core 指令一律透過 Taskfile 執行）。
 
 ### 暫存與版本控制
 
@@ -136,17 +135,7 @@ bin/ (編譯輸出)
 
 ### 回滾策略
 
-#### 部分回滾
-```bash
-# 回滾至前一個 Migration
-task ef-database-update --migration <previous-migration-name>
-```
-
-#### 完全回滾
-```bash
-# 移除所有 Migration，回到初始狀態
-task ef-database-update --migration 0
-```
+回滾靠每個 Migration 的 `Down()`；執行方式見上一段。
 
 ## 線上 Migration 最佳實踐
 
@@ -201,11 +190,11 @@ migrationBuilder.CreateIndex(name: "IX_NewIndex", table: "Orders", columns: new[
 // 大表會完全鎖定！
 ```
 
-#### ✅ 最佳實踐：非同步建置索引
+#### ✅ 線上建置索引（僅 SQL Server）
 ```csharp
 public override void Up(MigrationBuilder migrationBuilder)
 {
-    // SQL Server 特定：ONLINE = ON
+    // SQL Server 特定語法：ONLINE = ON（需支援線上索引作業的版本，例如 Enterprise、Developer、Azure SQL）
     migrationBuilder.Sql(
         @"CREATE NONCLUSTERED INDEX [IX_NewIndex] 
           ON [Orders]([NewColumn]) 
@@ -265,67 +254,11 @@ public override void Up(MigrationBuilder migrationBuilder)
 
 ## 多環境 Migration
 
-### 環境設定
-
-#### 本機開發環境
-```bash
-# 使用本機 SQL Server 或 LocalDB
-dotnet ef database update
-```
-
-#### 測試環境
-```bash
-# 使用 Docker 容器
-docker-compose up -d sqlserver
-
-# 套用 Migration
-dotnet ef database update --environment Test
-```
-
-#### 生產環境
-```bash
-# 只讀驗證，不自動更新
-dotnet ef migrations list --environment Production
-
-# 需要 DBA 手動審批且執行
-# 或使用 CI/CD Pipeline 管道
-```
-
-### CI/CD 管線整合
-
-```yaml
-# GitHub Actions 示例
-name: Database Migration
-
-on: [pull_request, push]
-
-jobs:
-  migrate:
-    runs-on: ubuntu-latest
-    
-    services:
-      sqlserver:
-        image: mcr.microsoft.com/mssql/server:2022-latest
-        env:
-          SA_PASSWORD: YourPassword123!
-        options: >-
-          --health-cmd="/opt/mssql-tools/bin/sqlcmd -S localhost -U sa -P YourPassword123! -Q 'SELECT 1'"
-          --health-interval=10s
-          --health-timeout=5s
-          --health-retries=5
-    
-    steps:
-      - uses: actions/checkout@v3
-      - uses: actions/setup-dotnet@v3
-        with:
-          dotnet-version: '8.0.x'
-      
-      - name: Validate migrations
-        run: dotnet ef migrations list
-      
-      - name: Apply migrations
-        run: dotnet ef database update
-```
+| 環境 | 做法 |
+|------|------|
+| 開發 | `task ef-database-update` |
+| 測試 | Testcontainers 資料庫，由 [DbContextExtensions.cs](../../../../dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/DbContextExtensions.cs) 的 `Initial` 建立結構 |
+| 生產 | 人工審查並備份後套用，應用程式啟動時不自動套用 |
 
 ## 常見 Migration 問題
 
@@ -396,7 +329,7 @@ WHERE MigrationId LIKE '20250710%';
 - [ ] 使用 Code First 和 Migration 進行版本控制
 - [ ] 每個 Migration 名稱應清楚描述用途
 - [ ] 大表變更使用漸進策略（NULL → 填充 → NOT NULL）
-- [ ] 索引變更使用 ONLINE 模式
+- [ ] 索引變更使用線上模式（SQL Server：`ONLINE = ON`）
 - [ ] 回滾邏輯始終包含在 Down() 方法中
 - [ ] 線上環境 Migration 需要 DBA 審批
 - [ ] 定期測試回滾流程

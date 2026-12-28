@@ -16,7 +16,7 @@ Handler 業務邏輯層實作技能，協助開發者實作符合專案規範的
 - 整合 Repository 進行資料操作
 - 使用 Result Pattern 處理錯誤
 - 支援 CancellationToken
-- 協調跨 Repository 的複雜操作
+- 協調跨 Repository 的流程
 
 ## 注意事項
 
@@ -36,7 +36,7 @@ Handler 是純業務邏輯層，不受「API First vs Code First」選擇影響�
 ### 1. 業務邏輯實作
 - 實作業務規則與驗證
 - 流程協調與編排
-- 跨 Repository 操作的交易管理
+- 跨 Repository 的流程協調（不開交易）
 
 ### 2. Result Pattern 整合
 - 使用 `Result<TSuccess, TFailure>` 作為回傳類型
@@ -45,7 +45,7 @@ Handler 是純業務邏輯層，不受「API First vs Code First」選擇影響�
 
 ### 3. 依賴注入
 - 使用主建構函式注入
-- 注入 Repository、DbContextFactory
+- 注入 Repository（不注入 DbContext 或 DbContextFactory）
 - 注入 TraceContext（如需要）
 
 ### 4. 非同步程式設計
@@ -88,12 +88,7 @@ graph LR
 
 2. **錯誤處理**
    - 使用 Result Pattern
-   - 封裝 Failure 物件
-   - 保存原始例外
-
-3. **交易管理**
-   - 跨 Repository 的交易協調
-   - 確保資料一致性
+   - 回傳業務失敗、轉發 Repository 的錯誤
 
 ### ❌ Handler 不應該做的事
 
@@ -111,118 +106,72 @@ graph LR
    - 不使用 throw 拋出業務錯誤
    - 使用 Result Pattern 回傳錯誤
 
+4. **捕捉例外、開交易、記錄日誌**
+   - 見[捕捉例外的規則](../error-handling/SKILL.md#捕捉例外的規則)
+   - 見[交易管理](../ef-core/SKILL.md#4-交易管理)
+   - 見[日誌規則](../middleware/references/middleware-architecture.md#日誌規則)
+
 ## 實作範本
 
 完整實作範本請參考生產代碼（透過 FileResolver）：
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  JobBank1111.Job.WebAPI/Member/MemberHandler.cs
+  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberHandler.cs
 ```
+
+範本的會員程式有部分寫法尚未符合指南，衝突時以指南與[審查標準](../../../CODING_STANDARDS.md)為準。
 
 ## 核心模式
 
-### 1. Result Pattern
-
 ```csharp
-public async Task<Result<MemberResponse, Failure>> CreateMemberAsync(
-    CreateMemberRequest request,
-    CancellationToken cancellationToken = default)
+public async Task<Result<int, Failure>> InsertAsync(InsertMemberRequest request,
+    CancellationToken cancel = default)
 {
-    try
+    var queryResult = await repository.QueryEmailAsync(request.Email, cancel);
+    if (queryResult.IsFailure)
     {
-        // 業務邏輯
-        var member = new Member
-        {
-            Email = request.Email,
-            Name = request.Name
-        };
-
-        var createResult = await repository.CreateAsync(member, cancellationToken);
-
-        return createResult.Match(
-            success => Result.Success<MemberResponse, Failure>(MapToResponse(success)),
-            failure => Result.Failure<MemberResponse, Failure>(failure)
-        );
+        return Result.Failure<int, Failure>(queryResult.Error);
     }
-    catch (Exception ex)
+
+    if (queryResult.Value != null)
     {
-        return Result.Failure<MemberResponse, Failure>(new Failure
+        return Result.Failure<int, Failure>(new Failure
         {
-            Code = nameof(FailureCode.InternalServerError),
-            Message = ex.Message,
-            TraceId = traceContext.TraceId,
-            Exception = ex // 保存原始例外
+            Code = nameof(FailureCode.DuplicateEmail),
+            Message = "Email 重複",
+            TraceId = traceContextGetter.Get()?.TraceId
         });
     }
+
+    return await repository.InsertAsync(request, cancel);
 }
 ```
 
-### 2. 交易管理
-
-```csharp
-public async Task<Result<OrderDetail, Failure>> CreateOrderAsync(
-    CreateOrderRequest request,
-    CancellationToken cancellationToken = default)
-{
-    await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-    await using var transaction = await dbContext.Database.BeginTransactionAsync(cancellationToken);
-
-    try
-    {
-        // 1. 建立訂單
-        var orderResult = await orderRepository.CreateAsync(...);
-        if (orderResult.IsFailure) return orderResult;
-
-        // 2. 建立訂單明細
-        var itemsResult = await orderItemRepository.CreateBatchAsync(...);
-        if (itemsResult.IsFailure)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return Result.Failure<OrderDetail, Failure>(itemsResult.Error);
-        }
-
-        // 3. 更新庫存
-        var stockResult = await inventoryRepository.ReduceStockAsync(...);
-        if (stockResult.IsFailure)
-        {
-            await transaction.RollbackAsync(cancellationToken);
-            return Result.Failure<OrderDetail, Failure>(stockResult.Error);
-        }
-
-        await transaction.CommitAsync(cancellationToken);
-        return Result.Success<OrderDetail, Failure>(...);
-    }
-    catch (Exception ex)
-    {
-        await transaction.RollbackAsync(cancellationToken);
-        return Result.Failure<OrderDetail, Failure>(new Failure { ... });
-    }
-}
-```
+先查再寫擋不住併發請求，唯一性要靠資料庫唯一索引，見[捕捉例外的規則](../error-handling/SKILL.md#捕捉例外的規則)的範例。
 
 ## 參考文件
 - [Handler 最佳實踐](./references/handler-best-practices.md)
 
 ## 範本檔案
-- 取得 Handler 實作：`node .claude/skills/shared/FileResolver.js get-content JobBank1111.Job.WebAPI/Member/MemberHandler.cs`
+- 取得 Handler 實作：`node .claude/skills/shared/FileResolver.js get-content dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberHandler.cs`
 
 ## 注意事項
 
 ### 🔒 核心原則
 1. **Result Pattern 必用**：不拋出業務邏輯例外
-2. **保存原始例外**：所有捕捉的例外都寫入 Failure.Exception
+2. **不捕捉例外**：見[捕捉例外的規則](../error-handling/SKILL.md#捕捉例外的規則)
 3. **CancellationToken**：所有非同步方法都支援
 4. **單一職責**：一個 Handler 對應一個功能領域
 
 ### 📋 最佳實踐
-1. **不記錄錯誤日誌**：由 Middleware 統一記錄
+1. **不記錄日誌**：見[日誌規則](../middleware/references/middleware-architecture.md#日誌規則)
 2. **業務驗證優先**：在資料庫操作前先驗證業務規則
-3. **交易範圍最小化**：只在必要時使用交易
+3. **不開交易**：需要一起成敗的寫入交給同一個 Repository 方法
 4. **避免過度設計**：從簡單開始，需要時再重構
 
 ### ✅ 成功指標
 - [ ] 使用 Result Pattern 回傳
-- [ ] 所有例外都封裝到 Failure.Exception
+- [ ] 沒有 try/catch、交易與日誌
 - [ ] 支援 CancellationToken
 - [ ] 不包含 HTTP 相關邏輯
 - [ ] 透過 Repository 存取資料
@@ -232,52 +181,26 @@ public async Task<Result<OrderDetail, Failure>> CreateOrderAsync(
 ### 常見錯誤 1：忘記傳遞 CancellationToken
 ```csharp
 // ❌ 錯誤
-await repository.CreateAsync(member);
+await repository.InsertAsync(request);
 
 // ✅ 正確
-await repository.CreateAsync(member, cancellationToken);
+await repository.InsertAsync(request, cancel);
 ```
 
 ### 常見錯誤 2：拋出業務例外
 ```csharp
 // ❌ 錯誤
-if (await repository.EmailExistsAsync(email))
+if (queryResult.Value != null)
     throw new BusinessException("Email 已存在");
 
 // ✅ 正確
-if (await repository.EmailExistsAsync(email, cancellationToken))
-    return Result.Failure<MemberResponse, Failure>(new Failure
+if (queryResult.Value != null)
+    return Result.Failure<int, Failure>(new Failure
     {
         Code = nameof(FailureCode.DuplicateEmail),
-        Message = "Email 已被註冊",
-        TraceId = traceContext.TraceId
+        Message = "Email 重複",
+        TraceId = traceContextGetter.Get()?.TraceId
     });
-```
-
-### 常見錯誤 3：未保存原始例外
-```csharp
-// ❌ 錯誤
-catch (Exception ex)
-{
-    return Result.Failure<T, Failure>(new Failure
-    {
-        Code = nameof(FailureCode.InternalServerError),
-        Message = ex.Message
-        // 缺少 Exception = ex
-    });
-}
-
-// ✅ 正確
-catch (Exception ex)
-{
-    return Result.Failure<T, Failure>(new Failure
-    {
-        Code = nameof(FailureCode.InternalServerError),
-        Message = ex.Message,
-        TraceId = traceContext.TraceId,
-        Exception = ex // 保存原始例外
-    });
-}
 ```
 
 ## 相關 Skills

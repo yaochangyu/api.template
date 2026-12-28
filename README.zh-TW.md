@@ -117,7 +117,7 @@ HTTP Request
 | **API First** | API 規格已確定，自動產生 Controller | `MemberV1ControllerImpl.cs` |
 | **Code First** | 直接實作 Controller，無規格自動生成 | `MemberController.cs` |
 
-👉 詳細決策邏輯：見 [.claude/decision-framework.md](./.claude/decision-framework.md#api開發流程決策)
+👉 詳細決策邏輯：見 [.claude/decision-framework.md](./.claude/decision-framework.md#api-開發流程決策)
 
 #### 2. **Result Pattern（統一結果型態）**
 
@@ -230,6 +230,7 @@ public async Task<Result<MemberResponse>> GetMemberAsync(int id)
 
 - **[CLAUDE.md](./CLAUDE.md)** — AI 助理行為規則、計畫管理流程、進階主題索引
 - **[.claude/development-rules.md](./.claude/development-rules.md)** — 開發規則與最佳實踐
+- **[CODING_STANDARDS.md](./CODING_STANDARDS.md)** — 程式審查標準
 - **[dotnet-project-template/docs/development/reqnroll-best-practices.md](./dotnet-project-template/docs/development/reqnroll-best-practices.md)** — BDD/Gherkin 測試指南
 
 ## 🔧 常用命令

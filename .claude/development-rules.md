@@ -5,6 +5,12 @@
 
 ---
 
+## 審查標準
+
+寫程式與審查依 [CODING_STANDARDS.md](../CODING_STANDARDS.md)。
+
+---
+
 ## 開發指令
 
 ### Taskfile 使用原則
@@ -52,7 +58,7 @@
 - **驗證**: FluentValidation
 - **日誌記錄**: Serilog 結構化日誌
 - **測試**: xUnit、Testcontainers、Reqnroll (BDD)
-- **API 文件**: Swagger/OpenAPI 搭配 ReDoc、Scalar
+- **API 文件**: Microsoft.AspNetCore.OpenApi（Development 環境提供 `/openapi/v1.json`）
 
 ### 程式碼產生工作流程
 1. API 規格維護在 `doc/openapi.yml`
@@ -118,7 +124,7 @@
 
 **問 e)：測試方法**
 - ✅ API 端點必須 BDD 測試（.feature + Reqnroll）
-- ✅ 優先 Testcontainers（Docker）作為測試替身
+- ✅ 依[測試替身規則](./skills/bdd-testing/SKILL.md#測試替身規則)
 - ✅ 禁止直接測試 Controller
 
 ### 5️⃣ 效能最佳化
@@ -151,15 +157,15 @@
 - [ ] 所有 I/O 操作使用 async/await
 - [ ] 傳遞 CancellationToken
 - [ ] 使用 Result Pattern 處理錯誤
-- [ ] 使用 DbContextFactory 而非直接注入 DbContext
+- [ ] 使用 [DbContextFactory](./skills/ef-core/SKILL.md#1-dbcontextfactory-模式) 而非直接注入 DbContext
 - [ ] 主建構函式注入（Primary Constructor）
-- [ ] 使用結構化日誌（Serilog）
+- [ ] 日誌符合[日誌規則](./skills/middleware/references/middleware-architecture.md#日誌規則)
 
 ### 測試（依使用者選擇執行）
 - [ ] **確認已詢問使用者測試需求**
 - [ ] 透過 BDD 情境測試 API（若需要 BDD）
 - [ ] 實作單元測試（若需要單元測試）
-- [ ] 使用 Docker 測試環境（Testcontainers）
+- [ ] 使用 Testcontainers 真實資料庫，不 mock Repository
 - [ ] 避免直接測試 Controller
 - [ ] 測試涵蓋核心業務邏輯與異常情境
 

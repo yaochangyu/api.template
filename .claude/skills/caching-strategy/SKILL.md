@@ -81,30 +81,12 @@ product:list:category:electronics  # 分類商品列表
 - **缺點**: 過期延遲、無法及時同步
 
 ### 2. 事件型失效 (主動清除)
-**資料修改時立即清除相關快取**:
+**資料修改時立即移除相關快取鍵**。範本的 [ICacheProvider](../../../dotnet-project-template/src/be/JobBank1111.Infrastructure/Caching/ICacheProvider.cs) 與 `IDistributedCache` 只能依完整鍵移除，不支援萬用字元或標籤批次清除：
 ```csharp
-// 例: 修改會員資訊時清除快取
-public async Task UpdateMemberAsync(Member member)
-{
-    await memberRepo.UpdateAsync(member);
-    await cache.RemoveAsync($"member:email:{member.Email}");
-    await cache.RemoveAsync("members:list:*");  // 批次清除
-}
+await cache.RemoveAsync(nameof(CacheKeys.MemberData), cancel);
 ```
 
-### 3. 標籤快取 (Tag-Based Invalidation)
-```csharp
-// 使用 Redis tag 支援批次清除
-await cache.SetAsync(
-    key: "member:123",
-    value: memberData,
-    tags: new[] { "members", "user-123" });
-
-// 清除所有會員相關快取
-await cache.RemoveByTagAsync("members");
-```
-
-### 4. 版本控制
+### 3. 版本控制
 ```csharp
 // 版本前綴策略：快取鍵包含版本號
 const string VERSION = "v2";
@@ -134,7 +116,6 @@ var cacheKey = $"{VERSION}:member:email:test@example.com";
 - [ ] **失效策略選擇**
   - [ ] TTL 自動過期（無額外代碼）
   - [ ] 事件型主動清除（實時性強）
-  - [ ] 標籤快取（支援批次清除）
   - [ ] 版本控制（零停機更新）
   
 - [ ] **快取雪崩防護**
@@ -168,14 +149,14 @@ await cache.SetAsync("api-token", token);    // ❌ 不應快取
 
 開發者應參考專案內的實際實作代碼：
 
-**多層快取實作**：
+**快取提供者**：
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  src/JobBank1111.Infrastructure/Caching/MultiLayerCacheService.cs
+  dotnet-project-template/src/be/JobBank1111.Infrastructure/Caching/CacheProviderFactory.cs
 ```
 
 **Redis 配置**：
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  src/appsettings.json
+  dotnet-project-template/env/local.env
 ```

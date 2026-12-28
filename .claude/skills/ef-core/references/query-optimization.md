@@ -55,7 +55,7 @@ foreach (var member in members)
 var members = await dbContext.Members
     .Include(m => m.Orders)
     .AsNoTracking()
-    .ToListAsync();
+    .ToListAsync(cancel);
 
 // 執行 SQL：
 // SELECT m.*, o.* FROM Members m
@@ -84,7 +84,7 @@ var members = await dbContext.Members
         .ThenInclude(o => o.OrderItems)
             .ThenInclude(oi => oi.Product)
     .AsNoTracking()
-    .ToListAsync();
+    .ToListAsync(cancel);
 
 // 執行 SQL：複雜的多表 JOIN
 ```
@@ -116,7 +116,7 @@ var members = await dbContext.Members
         }
     )
     .AsNoTracking()
-    .ToListAsync();
+    .ToListAsync(cancel);
 ```
 
 ### 選擇指南
@@ -157,7 +157,7 @@ var orders = await dbContext.Orders
 var orders = await dbContext.Orders
     .Where(o => o.Status == "Pending")
     .AsNoTracking()
-    .ToListAsync();
+    .ToListAsync(cancel);
 // 記憶體消耗：30MB（無追蹤）
 // CPU 消耗：低
 ```
@@ -193,7 +193,7 @@ var products = Enumerable.Range(0, 10000)
     .ToList();
 
 dbContext.Products.AddRange(products);
-await dbContext.SaveChangesAsync(); // 1 次提交
+await dbContext.SaveChangesAsync(cancel); // 1 次提交
 ```
 
 **性能**：~1 秒（減少 97%）
@@ -226,57 +226,17 @@ await dbContext.BulkDeleteAsync(products);
 
 ## 查詢性能度量
 
-### 方案 1：EF Core 查詢記錄
+用 EF Core 查詢記錄觀察實際送出的 SQL。範本在 [ServiceCollectionExtension.cs](../../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ServiceCollectionExtension.cs) 的 `AddDatabase` 已接上 `ILoggerFactory`：
 
 ```csharp
-// 在 Program.cs 配置
-services.AddDbContextFactory<JobBankDbContext>((serviceProvider, options) =>
+services.AddDbContextFactory<MemberDbContext>((provider, builder) =>
 {
-    options.UseSqlServer(connectionString);
-    
-    // 啟用查詢記錄
-    options.LogTo(Console.WriteLine, LogLevel.Information);
+    builder.UseSqlServer(connectionString)
+        .UseLoggerFactory(provider.GetService<ILoggerFactory>());
 });
 ```
 
-### 方案 2：執行時間測量
-
-```csharp
-public class QueryPerformanceMonitor
-{
-    public async Task<QueryResult<T>> MeasureAsync<T>(
-        Func<Task<T>> query,
-        string operationName)
-    {
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        
-        try
-        {
-            var result = await query();
-            watch.Stop();
-            
-            return new QueryResult<T>
-            {
-                Data = result,
-                ExecutionTimeMs = watch.ElapsedMilliseconds,
-                OperationName = operationName,
-                Success = true
-            };
-        }
-        catch (Exception ex)
-        {
-            watch.Stop();
-            return new QueryResult<T>
-            {
-                ExecutionTimeMs = watch.ElapsedMilliseconds,
-                OperationName = operationName,
-                Success = false,
-                ErrorMessage = ex.Message
-            };
-        }
-    }
-}
-```
+`EnableSensitiveDataLogging()` 會把參數值寫進日誌，只在開發環境啟用（見[日誌規則](../../middleware/references/middleware-architecture.md#日誌規則)）。
 
 ## 實際案例分析
 
@@ -304,11 +264,9 @@ foreach (var order in orders)
 
 #### ✅ 優化版本（快）
 ```csharp
+var since = timeProvider.GetUtcNow().AddDays(-30);
 var orders = await dbContext.Orders
-    .Where(o => o.CreatedAt > DateTime.Now.AddDays(-30))
-    .Include(o => o.Member)
-    .Include(o => o.OrderItems)
-    .AsNoTracking()
+    .Where(o => o.CreatedAt > since)
     .Select(o => new OrderSummary
     {
         Id = o.Id,
@@ -317,7 +275,7 @@ var orders = await dbContext.Orders
         ItemCount = o.OrderItems.Count,
         Total = o.OrderItems.Sum(oi => oi.Quantity * oi.UnitPrice)
     })
-    .ToListAsync();
+    .ToListAsync(cancel);
 ```
 
 **效能提升**：從 1,000 次查詢 → 1 次查詢，執行時間從 5 秒 → 200ms

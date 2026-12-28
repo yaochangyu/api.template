@@ -54,11 +54,16 @@ Feature: 會員註冊
     And 我應該收到會員資料
 ```
 
-### Docker 優先測試策略
-- 使用 Testcontainers 提供真實 SQL Server、Redis
-- 避免使用 Mock（除非必要）
-- 每個測試獨立資料
-- 測試後自動清理
+## 測試替身規則
+
+本節是測試替身的唯一說明處。
+
+- 資料庫與 Redis 用 Testcontainers 啟動的真實服務，不用 InMemory 或 SQLite 代替。
+- 不 mock Repository 或 DbContext。
+- 只有外部服務用替身（HTTP 服務用 MockServer 容器）。
+- 無法使用 Docker 時，需要資料庫的測試就無法執行，不改用 mock。
+- 需要容器的測試放整合測試專案，單元測試專案不依賴外部環境。
+- 每個測試自行準備資料，測試前清空。
 
 ### API 測試必須使用 BDD
 - 所有 Controller 功能必須使用 BDD 情境測試
@@ -68,17 +73,13 @@ Feature: 會員註冊
 ## 測試環境
 
 ### Docker 容器
-- SQL Server 容器
-- Redis 容器
-- Seq 日誌容器
+由 [TestContainerFactory.cs](../../../dotnet-project-template/src/be/JobBank1111.Testing.Common/TestContainerFactory.cs) 建立：
+- SQL Server
+- Redis
+- MockServer（外部服務替身）
 
 ### WebApplicationFactory
-```csharp
-public class TestServer : WebApplicationFactory<Program>
-{
-    // 設定測試環境
-}
-```
+見 [TestServer.cs](../../../dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/TestServer.cs)。
 
 ## 參考文件
 - [BDD Gherkin 情境範例](./references/bdd-gherkin-examples.md)
@@ -91,11 +92,11 @@ public class TestServer : WebApplicationFactory<Program>
 **Gherkin 情境範例**：
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  src/Tests/Features/Member.feature
+  dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature
 ```
 
 **測試步驟實作範例**：
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  src/Tests/Member/MemberSteps.cs
+  dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒Step.cs
 ```

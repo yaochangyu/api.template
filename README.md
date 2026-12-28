@@ -117,7 +117,7 @@ Choose the appropriate development approach based on your project stage (**must 
 | **API First** | API specification is finalized, auto-generate Controller | `MemberV1ControllerImpl.cs` |
 | **Code First** | Implement Controller directly without spec auto-generation | `MemberController.cs` |
 
-👉 Detailed decision logic: see [.claude/decision-framework.md](./.claude/decision-framework.md#api開發流程決策)
+👉 Detailed decision logic: see [.claude/decision-framework.md](./.claude/decision-framework.md#api-開發流程決策)
 
 #### 2. **Result Pattern (Unified Result Type)**
 
@@ -230,6 +230,7 @@ Consult corresponding documentation based on your task:
 
 - **[CLAUDE.md](./CLAUDE.md)** — AI assistant behavior rules, plan management, advanced topics index
 - **[.claude/development-rules.md](./.claude/development-rules.md)** — Development rules and best practices
+- **[CODING_STANDARDS.md](./CODING_STANDARDS.md)** — Code review standards (Traditional Chinese)
 - **[dotnet-project-template/docs/development/reqnroll-best-practices.md](./dotnet-project-template/docs/development/reqnroll-best-practices.md)** — BDD/Gherkin testing guide
 
 ## 🔧 Common Commands

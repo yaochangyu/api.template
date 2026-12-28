@@ -45,65 +45,67 @@ public async Task<Result<TSuccess, Failure>> MethodAsync(...)
 }
 ```
 
-### Failure 物件結構
+### Failure 與 FailureCode
+
+定義以程式為準，不在指南複製：
+
+- [Failure.cs](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Failure.cs)：`Code`、`Message`、`Data`、`TraceId`、`Exception`（不序列化）、`Details`
+- [FailureCode.cs](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/FailureCode.cs)
+- [FailureCodeMapper.cs](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/FailureCodeMapper.cs)：`GetHttpStatusCode`。未列入對照表的錯誤碼一律回 500，新增錯誤碼時要一併加對照
+
+## 捕捉例外的規則
+
+本節是捕捉例外的唯一說明處。
+
+1. 只捕捉預期的例外（例如並行衝突、唯一鍵重複），轉成 `Failure` 並把原始例外放進 `Failure.Exception`。
+2. 其他例外不捕捉（不寫 `catch (Exception)`），交給 [ExceptionHandlingMiddleware](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ExceptionHandlingMiddleware.cs)，由它記錄一次並回 500。
+3. 背景工作沒有全域處理，可自行捕捉並記錄。
+4. 預期的業務失敗用 `Result` 回傳，不拋例外。
+
 ```csharp
-public class Failure
+// Repository：只捕捉預期的例外
+public async Task<Result<int, Failure>> InsertAsync(InsertMemberRequest request,
+    CancellationToken cancel = default)
 {
-    public string Code { get; set; }           // 錯誤代碼
-    public string Message { get; set; }        // 錯誤訊息
-    public string TraceId { get; set; }        // 追蹤 ID
-    public Exception? Exception { get; set; }  // 原始例外（不序列化）
-    public Dictionary<string, object>? Data { get; set; }  // 額外資料
+    await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancel);
+    dbContext.Members.Add(ToEntity(request));
+    try
+    {
+        return Result.Success<int, Failure>(await dbContext.SaveChangesAsync(cancel));
+    }
+    // 2601 / 2627 是 SQL Server 的唯一鍵重複錯誤碼；欄位必須有唯一索引才會發生
+    catch (DbUpdateException ex) when (ex.InnerException is SqlException { Number: 2601 or 2627 })
+    {
+        return Result.Failure<int, Failure>(new Failure
+        {
+            Code = nameof(FailureCode.DuplicateEmail),
+            Message = "Email 重複",
+            TraceId = contextGetter.Get()?.TraceId,
+            Exception = ex
+        });
+    }
 }
 ```
 
-### FailureCode 列舉
-```csharp
-public enum FailureCode
-{
-    Unauthorized,        // 401
-    ValidationError,     // 400
-    DuplicateEmail,      // 409
-    NotFound,           // 404
-    DbError,            // 500
-    DbConcurrency,      // 409
-    InvalidOperation,   // 400
-    Timeout,            // 408
-    InternalServerError, // 500
-    Unknown             // 500
-}
-```
+並行衝突捕捉 `DbUpdateConcurrencyException`，對應 `FailureCode.DbConcurrency`。它繼承 `DbUpdateException`，兩者都要捕捉時寫在前面。
 
 ## 分層錯誤處理
 
-### Repository 層
-- 捕捉資料庫例外（DbUpdateException、DbUpdateConcurrencyException）
-- 封裝為 Failure 物件
-- 保存原始例外到 Exception 屬性
+| 層 | 做什麼 |
+|----|--------|
+| Repository | 依[上面的規則](#捕捉例外的規則)把預期的例外轉成 `Failure` |
+| Handler | 回傳業務失敗、轉發 Repository 的 `Failure`；不捕捉例外 |
+| Controller | 用 `result.ToActionResult()` 或 `result.ToFailureResult()`（[ActionResult.cs](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ActionResult.cs)）轉成 HTTP 回應 |
+| Middleware | 記錄未捕捉的例外並回 500 |
 
-### Handler 層
-- 處理業務邏輯錯誤
-- 轉發 Repository 的錯誤
-- 不記錄日誌（由 Middleware 處理）
-
-### Controller 層
-- 使用 FailureCodeMapper 映射為 HTTP 狀態碼
-- 回傳適當的 HTTP 回應
-
-### Middleware 層
-- ExceptionHandlingMiddleware 捕捉未處理的系統例外
-- 記錄錯誤日誌
-- 統一回應格式
+日誌要在哪裡記，見[日誌規則](../middleware/references/middleware-architecture.md#日誌規則)。
 
 ## 參考文件
 - [Result Pattern 最佳實踐](./references/result-pattern-best-practices.md)
 
 ## 實作範例
 
-開發者應參考專案內的實際實作代碼：
-
-**Failure 實作**：
 ```bash
 node .claude/skills/shared/FileResolver.js get-content \
-  src/JobBank1111.Infrastructure/Results/Failure.cs
+  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Failure.cs
 ```

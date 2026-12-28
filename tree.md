@@ -2,8 +2,8 @@
 ================================================================================
 
 說明：此結構為 git 追蹤的檔案清單（排除 bin/obj/.git 與未追蹤檔案）
-      總計 188 個檔案
-      產生方式：git ls-files（2026-07-12 重產）
+      總計 186 個檔案
+      產生方式：git ls-files（2026-12-29 重產）
 
 api.template/
 ├── .archive/CLAUDE-REFACTOR-PLAN.completed.md
@@ -52,9 +52,6 @@ api.template/
 ├── .claude/skills/project-init/SKILL.md
 ├── .claude/skills/project-init/references/project-initialization.md
 ├── .claude/skills/repository-design/SKILL.md
-├── .claude/skills/repository-design/references/pattern-comparison.md
-├── .claude/skills/repository-design/references/repository-design-checklist.md
-├── .claude/skills/repository-design/references/repository-design-philosophy.md
 ├── .claude/skills/repository-design/references/repository-pattern-best-practices.md
 ├── .claude/skills/security-check-config/README.md
 ├── .claude/skills/security-check-config/SKILL.md
@@ -78,6 +75,7 @@ api.template/
 ├── .claude/skills/webapi-real-testing/test/webapi-real-testing-test-report.md
 ├── .gitignore
 ├── CLAUDE.md
+├── CODING_STANDARDS.md
 ├── README.md
 ├── README.zh-TW.md
 ├── dotnet-project-template/.dockerignore

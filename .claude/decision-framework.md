@@ -122,7 +122,7 @@
 - [ ] 需要文件化使用者故事
 
 **環境選擇**
-- [ ] Docker Testcontainers（優先）
+- [ ] Docker Testcontainers
   - 真實 SQL Server / Redis
   - 資料隔離
   - 環境一致性
@@ -132,7 +132,7 @@
 
 **禁止項目**
 - ❌ 直接測試 Controller 類
-- ❌ 使用 Mock 資料庫（除非無法使用 Docker）
+- ❌ 使用 Mock 資料庫
 - ❌ 跳過清理步驟（測試間資料污染）
 
 ### 單元測試
@@ -148,9 +148,8 @@
 - ❌ Controller（改用 BDD 測試）
 
 **替身策略**
-- [ ] DbContext → Mock（無法使用 Docker 時）
-- [ ] 外部服務 → Mock（如 HTTP 客戶端）
-- [ ] 資料庫查詢 → 優先用真實 DB（Testcontainers）
+
+見[測試替身規則](./skills/bdd-testing/SKILL.md#測試替身規則)。
 
 ---
 
