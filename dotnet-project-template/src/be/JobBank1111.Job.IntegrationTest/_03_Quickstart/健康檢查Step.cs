@@ -150,6 +150,7 @@ public class 健康檢查Step : Steps
                 });
 
             _disposables.Add(server);
+            this.ScenarioContext.SetTestServer(server);
             this.ScenarioContext.SetHttpClient(server.CreateClient());
             this.ScenarioContext.SetServiceProvider(server.Services);
         }

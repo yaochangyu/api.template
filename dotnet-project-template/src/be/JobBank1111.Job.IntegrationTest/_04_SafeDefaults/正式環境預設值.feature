@@ -82,3 +82,64 @@ Feature: 正式環境安全預設值與基礎設施契約
     Scenario: SYS_SEQ_URL 有設定時應註冊 Seq 日誌接收器
         Given SYS_SEQ_URL 設定為 "http://seq.test.invalid:5341" 並啟動正式環境伺服器
         Then 正式環境應註冊 Seq 日誌接收器
+
+    Scenario: 正式環境請求含 Query String 時記憶體日誌不含查詢參數與 Request starting
+        Given 初始化已登入且附帶記憶體日誌的正式環境伺服器
+        Given 調用端已準備 Query 參數
+            | email                      | token     |
+            | prod-qs-secret@example.com | secret123 |
+        When 調用端發送 "GET" 請求至 "health/live"
+        Then 預期得到 HttpStatusCode 為 "200"
+        Then 正式環境記憶體日誌應包含 Serilog 請求日誌
+        Then 正式環境記憶體日誌不應包含 "prod-qs-secret@example.com"
+        Then 正式環境記憶體日誌不應包含 "secret123"
+        Then 正式環境記憶體日誌不應包含 "Request starting"
+
+    Scenario: 401 回應含 TraceId 且有一筆 Serilog 存取紀錄
+        Given 初始化未登入且附帶記憶體日誌的正式環境伺服器
+        Given 調用端已準備 Header 參數
+            | x-trace-id    |
+            | trace-401-log |
+        When 調用端發送 "GET" 請求至 "api/v2/members:offset"
+        Then 預期得到 HttpStatusCode 為 "401"
+        Then 回應標頭 "x-trace-id" 應等於 "trace-401-log"
+        Then 預期回傳內容中路徑 "$.traceId" 的"字串等於" "trace-401-log"
+        Then 正式環境記憶體日誌應包含 TraceId 為 "trace-401-log" 且狀態碼為 401 的 Serilog 請求日誌
+
+    Scenario: 正式環境未處理例外的日誌與回應都帶呼叫端傳入的 x-trace-id
+        Given 初始化已登入且會拋出未處理例外並附帶記憶體日誌的正式環境伺服器
+        Given 調用端已準備 Header 參數
+            | x-trace-id        |
+            | trace-err-caller1 |
+        Given 調用端已準備 Body 參數(Json)
+        """
+        { "email": "prod-err-trace@example.com", "name": "正式環境錯誤追蹤", "age": 30 }
+        """
+        When 調用端發送 "POST" 請求至 "api/v2/members"
+        Then 預期得到 HttpStatusCode 為 "500"
+        Then 回應標頭 "x-trace-id" 應等於 "trace-err-caller1"
+        Then 預期回傳內容中路徑 "$.traceId" 的"字串等於" "trace-err-caller1"
+        Then 正式環境記憶體日誌中 Error 等級記錄應包含 "trace-err-caller1"
+
+    Scenario: 合法的 x-trace-id 會原樣帶回回應標頭與內容
+        Given 初始化未登入的測試伺服器
+        Given 調用端已準備 Header 參數
+            | x-trace-id          |
+            | valid_Trace.01:abc- |
+        When 調用端發送 "GET" 請求至 "api/v2/members:offset"
+        Then 預期得到 HttpStatusCode 為 "401"
+        Then 回應標頭 "x-trace-id" 應等於 "valid_Trace.01:abc-"
+        Then 預期回傳內容中路徑 "$.traceId" 的"字串等於" "valid_Trace.01:abc-"
+
+    Scenario Outline: 不合法的 x-trace-id 應被捨棄並改用系統 TraceId 且不回 500
+        Given 初始化未登入的測試伺服器
+        Given 已準備不合法的 x-trace-id "<Kind>"
+        When 調用端發送 "GET" 請求至 "api/v2/members:offset"
+        Then 預期得到 HttpStatusCode 為 "401"
+        Then 回應標頭 "x-trace-id" 不應包含不合法的 x-trace-id "<Kind>"
+        Then 預期回傳內容中路徑 "$.traceId" 的"字串等於" 回應標頭 "x-trace-id"
+
+        Examples:
+            | Kind   |
+            | 過長    |
+            | 非ASCII |

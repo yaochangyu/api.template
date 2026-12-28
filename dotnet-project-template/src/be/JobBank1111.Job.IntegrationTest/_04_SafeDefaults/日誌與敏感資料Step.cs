@@ -1,3 +1,4 @@
+using System.Net;
 using FluentAssertions;
 using JobBank1111.Infrastructure;
 using JobBank1111.Job.DB;
@@ -115,6 +116,29 @@ public class 日誌與敏感資料Step : Steps
         this.ScenarioContext.Set(httpContext.Response.StatusCode, CancelledStatusCodeKey);
     }
 
+    [When(@"調用端發送 ""(.*)"" 請求至 ""(.*)"" 並在伺服器處理期間發生非用戶端取消例外")]
+    public async Task When調用端發送請求並在伺服器處理期間發生非用戶端取消例外(string method, string path)
+    {
+        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
+        sink.Clear();
+
+        var factory = new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!)
+            .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+            {
+                services.AddSingleton<ILogEventSink>(sink);
+                services.AddSingleton<IDistributedCache>(new TimeoutThrowingDistributedCache());
+            }));
+        _disposables.Add(factory);
+
+        var httpContext = await factory.Server.SendAsync(ctx =>
+        {
+            ctx.Request.Method = method;
+            ctx.Request.Path = path;
+        });
+
+        this.ScenarioContext.SetHttpStatusCode((HttpStatusCode)httpContext.Response.StatusCode);
+    }
+
     [Then(@"用戶端取消後的伺服器狀態碼應為 ""(.*)""")]
     public void Then用戶端取消後的伺服器狀態碼應為(int expectedStatusCode)
     {
@@ -215,6 +239,7 @@ public class 日誌與敏感資料Step : Steps
             }));
         _disposables.Add(server);
         this.ScenarioContext.Set(server, FactoryKey);
+        this.ScenarioContext.SetTestServer(server);
         this.ScenarioContext.SetHttpClient(server.CreateClient());
         this.ScenarioContext.SetServiceProvider(server.Services);
     }
@@ -242,6 +267,23 @@ public class 日誌與敏感資料Step : Steps
             cts.Cancel();
             token.ThrowIfCancellationRequested();
             return Task.FromResult<byte[]?>(null);
+        }
+
+        public void Refresh(string key) { }
+        public Task RefreshAsync(string key, CancellationToken token = default) => Task.CompletedTask;
+        public void Remove(string key) { }
+        public Task RemoveAsync(string key, CancellationToken token = default) => Task.CompletedTask;
+        public void Set(string key, byte[] value, DistributedCacheEntryOptions options) { }
+        public Task SetAsync(string key, byte[] value, DistributedCacheEntryOptions options, CancellationToken token = default) => Task.CompletedTask;
+    }
+
+    private sealed class TimeoutThrowingDistributedCache : IDistributedCache
+    {
+        public byte[]? Get(string key) => throw new NotImplementedException();
+
+        public Task<byte[]?> GetAsync(string key, CancellationToken token = default)
+        {
+            throw new OperationCanceledException("模擬下游逾時");
         }
 
         public void Refresh(string key) { }

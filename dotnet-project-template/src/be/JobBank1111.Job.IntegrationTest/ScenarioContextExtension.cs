@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using JobBank1111.Job.DB;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
@@ -54,6 +55,12 @@ public static class ScenarioContextExtension
 
     public static HttpClient GetHttpClient(this ScenarioContext context) =>
         context.Get<HttpClient>();
+
+    public static void SetTestServer(this ScenarioContext context, WebApplicationFactory<Program> factory) =>
+        context.Set(factory, "TestServerFactory");
+
+    public static WebApplicationFactory<Program>? GetTestServer(this ScenarioContext context) =>
+        context.GetOrDefault<WebApplicationFactory<Program>>("TestServerFactory");
 
     public static void AddQueryString(this ScenarioContext context, string key, string value)
     {

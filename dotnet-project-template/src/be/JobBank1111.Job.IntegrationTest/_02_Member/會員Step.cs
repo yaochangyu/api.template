@@ -269,6 +269,7 @@ public class 會員Step : Steps
     {
         var server = new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!)
             .WithWebHostBuilder(builder => builder.ConfigureTestServices(configureServices));
+        this.ScenarioContext.SetTestServer(server);
         this.ScenarioContext.SetHttpClient(server.CreateClient());
         this.ScenarioContext.SetServiceProvider(server.Services);
     }

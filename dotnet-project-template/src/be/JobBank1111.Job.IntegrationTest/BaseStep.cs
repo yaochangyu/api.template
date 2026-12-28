@@ -1,4 +1,6 @@
-﻿using System.Net.Mime;
+﻿using System.Net;
+using System.Net.Mime;
+using Microsoft.AspNetCore.Http;
 using System.Text;
 using System.Text.Json.JsonDiffPatch;
 using System.Text.Json.JsonDiffPatch.Xunit;
@@ -176,29 +178,17 @@ public class BaseStep : Steps
         var baseUrl = client.BaseAddress.ToString();
         var httpMethod = new HttpMethod(methodName);
         var finalUrl = this.AppendQuery(baseUrl, url);
-        using var httpRequest = new HttpRequestMessage(httpMethod, finalUrl);
-
-        var contentType = MediaTypeNames.Application.Json;
         var headers = this.ScenarioContext.GetOrNewHeaders();
-        foreach (var header in headers)
-        {
-            if (header.Key == "content-type")
-            {
-                contentType = header.Value.First();
-            }
-            else
-            {
-                httpRequest.Headers.Add(header.Key, header.Value.ToArray());
-            }
-        }
-
         var body = this.ScenarioContext.GetHttpRequestBody();
-        if (string.IsNullOrWhiteSpace(body) is false)
-        {
-            httpRequest.Content = new StringContent(body, Encoding.UTF8, contentType);
-        }
 
-        var httpResponse = await client.SendAsync(httpRequest);
+        // TestHost.ClientHandler 複製 HttpRequestMessage.Headers 時會丟棄空字串標頭，且無法送出非 ASCII 標頭；
+        // 含空字串或非 ASCII 標頭的請求改以 TestServer.SendAsync 直接寫入 HttpContext.Request.Headers，以貼近真實 Kestrel 行為
+        var requiresRawServerSend = headers.Values.Any(v =>
+            v.Any(value => string.IsNullOrEmpty(value) || value.Any(ch => ch > 0x7F)));
+
+        var httpResponse = requiresRawServerSend
+            ? await SendViaTestServerAsync(httpMethod, finalUrl, headers, body)
+            : await SendViaHttpClientAsync(client, httpMethod, finalUrl, headers, body);
         var responseBody = await httpResponse.Content.ReadAsStringAsync();
         this.ScenarioContext.SetHttpResponse(httpResponse);
         this.ScenarioContext.SetHttpResponseBody(responseBody);
@@ -216,6 +206,91 @@ public class BaseStep : Steps
                 this.ScenarioContext.SetNextPageToken(nextPageToken);
             }
         }
+    }
+
+    private static async Task<HttpResponseMessage> SendViaHttpClientAsync(
+        HttpClient client,
+        HttpMethod httpMethod,
+        string finalUrl,
+        IHeaderDictionary headers,
+        string? body)
+    {
+        using var httpRequest = new HttpRequestMessage(httpMethod, finalUrl);
+        var contentType = MediaTypeNames.Application.Json;
+        foreach (var header in headers)
+        {
+            if (header.Key == "content-type")
+            {
+                contentType = header.Value.First();
+            }
+            else
+            {
+                httpRequest.Headers.Add(header.Key, header.Value.ToArray());
+            }
+        }
+
+        if (string.IsNullOrWhiteSpace(body) is false)
+        {
+            httpRequest.Content = new StringContent(body, Encoding.UTF8, contentType);
+        }
+
+        return await client.SendAsync(httpRequest);
+    }
+
+    private async Task<HttpResponseMessage> SendViaTestServerAsync(
+        HttpMethod httpMethod,
+        string finalUrl,
+        IHeaderDictionary headers,
+        string? body)
+    {
+        var factory = this.ScenarioContext.GetTestServer()
+                      ?? throw new InvalidOperationException("ScenarioContext 尚未註冊 TestServerFactory，無法使用 TestServer.SendAsync");
+        var uri = new Uri(finalUrl);
+        var contentType = MediaTypeNames.Application.Json;
+
+        var httpContext = await factory.Server.SendAsync(ctx =>
+        {
+            ctx.Request.Method = httpMethod.Method;
+            ctx.Request.Path = uri.AbsolutePath;
+            ctx.Request.QueryString = new Microsoft.AspNetCore.Http.QueryString(uri.Query);
+
+            foreach (var header in headers)
+            {
+                if (header.Key == "content-type")
+                {
+                    contentType = header.Value.First();
+                }
+                else
+                {
+                    ctx.Request.Headers[header.Key] = header.Value;
+                }
+            }
+
+            if (string.IsNullOrWhiteSpace(body) is false)
+            {
+                var bytes = Encoding.UTF8.GetBytes(body);
+                ctx.Request.Body = new MemoryStream(bytes);
+                ctx.Request.ContentLength = bytes.Length;
+                ctx.Request.ContentType = contentType;
+            }
+        });
+
+        using var reader = new StreamReader(httpContext.Response.Body, Encoding.UTF8, leaveOpen: true);
+        var responseText = await reader.ReadToEndAsync();
+        var responseMessage = new HttpResponseMessage((HttpStatusCode)httpContext.Response.StatusCode)
+        {
+            Content = new StringContent(responseText, Encoding.UTF8)
+        };
+        if (!string.IsNullOrEmpty(httpContext.Response.ContentType))
+        {
+            responseMessage.Content.Headers.TryAddWithoutValidation("Content-Type", httpContext.Response.ContentType);
+        }
+        foreach (var header in httpContext.Response.Headers)
+        {
+            responseMessage.Headers.TryAddWithoutValidation(header.Key, header.Value.ToArray());
+        }
+
+        return responseMessage;
     }
 
     private static void ContentShouldBe(JsonNode srcJsonNode, string selectPath, string operationType, string expected)
@@ -349,6 +424,7 @@ public class BaseStep : Steps
 
         var server = new TestServer(now.Value, userId);
         var httpClient = server.CreateClient();
+        this.ScenarioContext.SetTestServer(server);
         this.ScenarioContext.SetHttpClient(httpClient);
         this.ScenarioContext.SetServiceProvider(server.Services);
     }

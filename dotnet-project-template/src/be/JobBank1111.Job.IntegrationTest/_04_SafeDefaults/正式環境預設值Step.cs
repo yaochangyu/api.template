@@ -64,6 +64,7 @@ public class 正式環境預設值Step : Steps
         var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder => builder.UseEnvironment("Development"));
         _disposables.Add(factory);
+        this.ScenarioContext.SetTestServer(factory);
         this.ScenarioContext.SetHttpClient(factory.CreateClient());
         this.ScenarioContext.SetServiceProvider(factory.Services);
     }
@@ -75,8 +76,50 @@ public class 正式環境預設值Step : Steps
         var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
         _disposables.Add(factory);
+        this.ScenarioContext.SetTestServer(factory);
         this.ScenarioContext.SetHttpClient(factory.CreateClient());
         this.ScenarioContext.SetServiceProvider(factory.Services);
+    }
+
+    [Given(@"初始化未登入且附帶記憶體日誌的正式環境伺服器")]
+    public void Given初始化未登入且附帶記憶體日誌的正式環境伺服器()
+    {
+        var sink = new InMemoryLogSink();
+        this.ScenarioContext.Set(sink, ProdSinkKey);
+        var factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Production");
+                builder.ConfigureTestServices(services => services.AddSingleton<ILogEventSink>(sink));
+            });
+        _disposables.Add(factory);
+        this.ScenarioContext.SetTestServer(factory);
+        this.ScenarioContext.SetHttpClient(factory.CreateClient());
+        this.ScenarioContext.SetServiceProvider(factory.Services);
+    }
+
+    [Given(@"初始化已登入且會拋出未處理例外並附帶記憶體日誌的正式環境伺服器")]
+    public void Given初始化已登入且會拋出未處理例外並附帶記憶體日誌的正式環境伺服器()
+    {
+        var sink = new InMemoryLogSink();
+        this.ScenarioContext.Set(sink, ProdSinkKey);
+        CreateAuthenticatedProductionFactory(services =>
+        {
+            services.AddSingleton<ILogEventSink>(sink);
+            services.AddScoped<IUuidProvider, SensitiveThrowingUuidProvider>();
+        });
+    }
+
+    [Given(@"已準備不合法的 x-trace-id ""(.*)""")]
+    public void Given已準備不合法的TraceId(string kind)
+    {
+        var value = kind switch
+        {
+            "過長" => new string('a', 129),
+            "非ASCII" => "中文trace",
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null)
+        };
+        this.ScenarioContext.AddHttpHeader(SysHeaderNames.TraceId, value);
     }
 
     [Given(@"SYS_SEQ_URL 未設定並啟動正式環境伺服器")]
@@ -184,6 +227,64 @@ public class 正式環境預設值Step : Steps
             .Should().BeTrue("應收到 Serilog 請求日誌");
     }
 
+    [Then(@"正式環境記憶體日誌應包含 Serilog 請求日誌")]
+    public void Then正式環境記憶體日誌應包含Serilog請求日誌()
+    {
+        var sink = this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey);
+        sink.Events.Any(e =>
+            e.Properties.TryGetValue("SourceContext", out var sc)
+            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal))
+            .Should().BeTrue("應收到 Serilog 請求日誌");
+    }
+
+    [Then(@"正式環境記憶體日誌應包含 TraceId 為 ""(.*)"" 且狀態碼為 (\d+) 的 Serilog 請求日誌")]
+    public void Then正式環境記憶體日誌應包含TraceId與狀態碼的Serilog請求日誌(string traceId, int statusCode)
+    {
+        var sink = this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey);
+        sink.Events.Any(e =>
+            e.Properties.TryGetValue("SourceContext", out var sc)
+            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal)
+            && InMemoryLogSink.FormatEventText(e).Contains(traceId, StringComparison.Ordinal)
+            && InMemoryLogSink.FormatEventText(e).Contains(statusCode.ToString(), StringComparison.Ordinal))
+            .Should().BeTrue($"應收到 TraceId={traceId} 且狀態碼 {statusCode} 的 Serilog 請求日誌");
+    }
+
+    [Then(@"正式環境記憶體日誌中 Error 等級記錄應包含 ""(.*)""")]
+    public void Then正式環境記憶體日誌中Error等級記錄應包含(string expected)
+    {
+        var sink = this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey);
+        sink.Events.Any(e =>
+            e.Level == Serilog.Events.LogEventLevel.Error
+            && InMemoryLogSink.FormatEventText(e).Contains(expected, StringComparison.Ordinal))
+            .Should().BeTrue($"Error 日誌應包含 {expected}");
+    }
+
+    [Then(@"回應標頭 ""(.*)"" 不應包含不合法的 x-trace-id ""(.*)""")]
+    public void Then回應標頭不應包含不合法的TraceId(string headerName, string kind)
+    {
+        var response = this.ScenarioContext.GetHttpResponse();
+        response.Headers.TryGetValues(headerName, out var values).Should().BeTrue($"回應標頭缺少 {headerName}");
+        var actual = values!.Single();
+        actual.Should().NotBeNullOrWhiteSpace();
+        if (kind == "過長")
+        {
+            actual.Length.Should().BeLessThanOrEqualTo(128);
+        }
+        else if (kind == "非ASCII")
+        {
+            actual.Should().NotBe("中文trace");
+        }
+    }
+
+    [Then(@"預期回傳內容中路徑 ""(.*)"" 的""字串等於"" 回應標頭 ""(.*)""")]
+    public void Then預期回傳內容中路徑的字串等於回應標頭(string path, string headerName)
+    {
+        var response = this.ScenarioContext.GetHttpResponse();
+        var expected = response.Headers.GetValues(headerName).Single();
+        var actual = Json.Path.JsonPath.Parse(path).Evaluate(this.ScenarioContext.GetJsonNode()).Matches.Single().Value?.GetValue<string>();
+        actual.Should().Be(expected);
+    }
+
     [Then(@"正式環境記憶體日誌不應包含 ""(.*)""")]
     public void Then正式環境記憶體日誌不應包含(string forbidden)
     {
@@ -226,6 +327,7 @@ public class 正式環境預設值Step : Steps
                 });
             });
         _disposables.Add(factory);
+        this.ScenarioContext.SetTestServer(factory);
         this.ScenarioContext.SetHttpClient(factory.CreateClient());
         this.ScenarioContext.SetServiceProvider(factory.Services);
     }

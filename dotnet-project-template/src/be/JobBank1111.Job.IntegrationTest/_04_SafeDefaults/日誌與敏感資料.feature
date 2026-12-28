@@ -112,3 +112,8 @@ Feature: 日誌安全與例外記錄規則
         When 調用端發送 "GET" 請求至 "/api/v2/members:offset" 並在伺服器處理期間取消連線
         Then 用戶端取消後的伺服器狀態碼應為 "499"
         Then 記憶體日誌中 Error 等級記錄應恰好有 0 筆
+
+    Scenario: 伺服器處理期間發生 OperationCanceledException 但用戶端未取消時應記一次 Error 並回 500
+        When 調用端發送 "GET" 請求至 "/api/v2/members:offset" 並在伺服器處理期間發生非用戶端取消例外
+        Then 預期得到 HttpStatusCode 為 "500"
+        Then 記憶體日誌中 Error 等級記錄應恰好有 1 筆
