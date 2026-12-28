@@ -168,7 +168,7 @@ case_uncentralized_pkg() {
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
 txt = p.read_text(encoding="utf-8")
-new_txt, n = re.subn(r"(<PackageReference\s+Include=\"[^\"]+\")(\s*/>)", r"\1 Version=\"99.99.99\"\2", txt, count=1)
+new_txt, n = re.subn(r"(<PackageReference\s+Include=\"[^\"]+\")(\s*/>)", r"\1 Version=" + "\"99.99.99\"" + r"\2", txt, count=1)
 assert n == 1, "無法插入 Version="
 p.write_text(new_txt, encoding="utf-8")
 ' "${csproj}"
@@ -180,7 +180,7 @@ p.write_text(new_txt, encoding="utf-8")
 import pathlib, re, sys
 p = pathlib.Path(sys.argv[1])
 txt = p.read_text(encoding="utf-8")
-new_txt, n = re.subn(r"(<PackageReference\s+Include=\"[^\"]+\")(\s*/>)", r"\1 VersionOverride=\"99.99.99\"\2", txt, count=1)
+new_txt, n = re.subn(r"(<PackageReference\s+Include=\"[^\"]+\")(\s*/>)", r"\1 VersionOverride=" + "\"99.99.99\"" + r"\2", txt, count=1)
 assert n == 1, "無法插入 VersionOverride="
 p.write_text(new_txt, encoding="utf-8")
 ' "${csproj}"
