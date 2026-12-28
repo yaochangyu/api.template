@@ -1,6 +1,8 @@
 using FluentAssertions;
 using JobBank1111.Infrastructure;
 using JobBank1111.Job.DB;
+using JobBank1111.Job.WebAPI.Member;
+using Microsoft.Data.SqlClient;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
@@ -13,33 +15,113 @@ namespace JobBank1111.Job.WebAPI.IntegrationTest._02_Member;
 [Binding]
 public class 會員Step : Steps
 {
-    private const string PagedIdsKey = "PagedIds";
+    private const string PagesKey = "Pages";
+
+    // 產品以此名稱辨識 Email 唯一鍵衝突
+    private const string EmailUniqueName = "UX_Member_Email";
 
     [BeforeScenario("member")]
     [AfterScenario("member")]
     public async Task ResetRedisAndSchema()
     {
-        // 快取與結構異動不在 BaseStep 的清資料範圍，前後都要還原，避免污染其他情境
+        // 快取與結構異動不在 BaseStep 的清資料範圍，前後都要還原，避免污染其他情境。
+        // 先還原資料庫，Redis 連線失敗時資料表才不會停在改名狀態
+        await ExecuteSqlAsync("IF OBJECT_ID('Member_Unavailable') IS NOT NULL EXEC sp_rename 'Member_Unavailable', 'Member';");
+        await ExecuteSqlAsync($"""
+            IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '{EmailUniqueName}')
+                ALTER TABLE Member DROP CONSTRAINT {EmailUniqueName};
+            IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{EmailUniqueName}')
+                DROP INDEX {EmailUniqueName} ON Member;
+            """);
+
         await using var redis = await ConnectRedisAsync();
         await redis.GetDatabase().ExecuteAsync("FLUSHDB");
-
-        await ExecuteSqlAsync("""
-            IF OBJECT_ID('Member_Unavailable') IS NOT NULL EXEC sp_rename 'Member_Unavailable', 'Member';
-            IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = 'UX_Member_Email_Test')
-                DROP INDEX UX_Member_Email_Test ON Member;
-            """);
     }
 
     [Given(@"資料庫的 Member Email 有唯一索引")]
     public Task Given資料庫的MemberEmail有唯一索引()
     {
-        return ExecuteSqlAsync("CREATE UNIQUE INDEX UX_Member_Email_Test ON Member (Email);");
+        return ExecuteSqlAsync($"CREATE UNIQUE INDEX {EmailUniqueName} ON Member (Email);");
+    }
+
+    [Given(@"資料庫的 Member Email 有唯一條件約束")]
+    public Task Given資料庫的MemberEmail有唯一條件約束()
+    {
+        return ExecuteSqlAsync($"ALTER TABLE Member ADD CONSTRAINT {EmailUniqueName} UNIQUE (Email);");
     }
 
     [Given(@"資料庫的 Member 資料表暫時無法使用")]
     public Task Given資料庫的Member資料表暫時無法使用()
     {
         return ExecuteSqlAsync("EXEC sp_rename 'Member', 'Member_Unavailable';");
+    }
+
+    [Given(@"資料庫直接將會員 ""(.*)"" 的姓名改為 ""(.*)""")]
+    public async Task Given資料庫直接修改會員姓名(string id, string name)
+    {
+        await using var dbContext = await this.ScenarioContext.GetMemberDbContextFactory().CreateDbContextAsync();
+        var affected = await dbContext.Members.Where(p => p.Id == id)
+            .ExecuteUpdateAsync(s => s.SetProperty(p => p.Name, name));
+        affected.Should().Be(1);
+    }
+
+    [Given(@"另一個請求在 Email 檢查之後搶先寫入會員 ""(.*)""，Email 為 ""(.*)""")]
+    public void Given另一個請求搶先寫入會員(string id, string email)
+    {
+        // InsertAsync 在 Email 檢查之後、存檔之前呼叫 NewId，在此寫入即可穩定重現併發衝突
+        var provider = new CompetingUuidProvider(() =>
+        {
+            using var dbContext = CreateDbContext();
+            dbContext.Members.Add(new DB.Member
+            {
+                Id = id,
+                Email = email,
+                Name = id,
+                CreatedAt = this.ScenarioContext.GetUtcNow()!.Value
+            });
+            dbContext.SaveChanges();
+        });
+        this.ScenarioContext.Set(provider);
+        ReplaceHttpClient(services => services.AddSingleton<IUuidProvider>(provider));
+    }
+
+    [Then(@"搶先寫入確實發生")]
+    public void Then搶先寫入確實發生()
+    {
+        this.ScenarioContext.Get<CompetingUuidProvider>().Calls.Should().Be(1);
+    }
+
+    [Given(@"Uuid 產生器固定回傳 ""(.*)""")]
+    public void GivenUuid產生器固定回傳(string id)
+    {
+        ReplaceHttpClient(services => services.AddSingleton<IUuidProvider>(new FixedUuidProvider(id)));
+    }
+
+    [Given(@"建立資料庫連線時會發生非預期例外")]
+    public void Given建立資料庫連線時會發生非預期例外()
+    {
+        ReplaceHttpClient(services =>
+            services.AddSingleton<IDbContextFactory<MemberDbContext>, ThrowingDbContextFactory>());
+    }
+
+    [When(@"直接以 MemberRepository 新增 Email ""(.*)""")]
+    public async Task When直接以MemberRepository新增(string email)
+    {
+        await using var scope = this.ScenarioContext.GetServiceProvider().CreateAsyncScope();
+        var repository = scope.ServiceProvider.GetRequiredService<MemberRepository>();
+        var result = await repository.InsertAsync(new InsertMemberRequest { Email = email, Name = "new", Age = 20 });
+        result.IsFailure.Should().BeTrue();
+        this.ScenarioContext.Set(result.Error);
+    }
+
+    [Then(@"Repository 失敗代碼為 ""(.*)"" 且保留 SQL 錯誤 (\d+)")]
+    public void ThenRepository失敗代碼為(string code, int number)
+    {
+        var failure = this.ScenarioContext.Get<Failure>();
+        failure.Code.Should().Be(code);
+        failure.Exception.Should().NotBeNull();
+        failure.Exception!.GetBaseException().Should().BeOfType<SqlException>()
+            .Which.Number.Should().Be(number);
     }
 
     [Given(@"資料庫依序新增 Member 資料")]
@@ -61,26 +143,20 @@ public class 會員Step : Steps
         }
     }
 
-    [Given(@"測試伺服器提供回傳指定 FailureCode 的端點")]
-    public void Given測試伺服器提供回傳指定FailureCode的端點()
-    {
-        ReplaceHttpClient(services => services.AddControllers()
-            .AddApplicationPart(typeof(FailureCodeTestController).Assembly));
-    }
-
     [Given(@"測試伺服器的 Uuid 產生器會拋出非預期例外")]
     public void Given測試伺服器的Uuid產生器會拋出非預期例外()
     {
         ReplaceHttpClient(services => services.AddScoped<IUuidProvider, ThrowingUuidProvider>());
     }
 
-    [When(@"調用端以每頁 (\d+) 筆逐頁取得全部會員")]
-    public async Task When調用端逐頁取得全部會員(int pageSize)
+    [When(@"調用端以每頁 (\d+) 筆依令牌取得各頁直到沒有令牌")]
+    public async Task When調用端依令牌取得各頁(int pageSize)
     {
         var client = this.ScenarioContext.GetHttpClient();
-        var ids = new List<string>();
+        var pages = new List<string>();
+        var seen = new HashSet<string>();
         string? token = null;
-        for (var page = 0; page < 10; page++)
+        do
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, "api/v2/members:cursor");
             request.Headers.Add(PagingHeaders.PageSizeHeaderName, pageSize.ToString());
@@ -93,32 +169,29 @@ public class 會員Step : Steps
             var body = await response.Content.ReadAsStringAsync();
             response.IsSuccessStatusCode.Should().BeTrue(body);
             var json = System.Text.Json.Nodes.JsonNode.Parse(body)!;
-            ids.AddRange(json["items"]!.AsArray().Select(p => p!["id"]!.GetValue<string>()));
+            pages.Add(string.Join(",", json["items"]!.AsArray().Select(p => p!["id"]!.GetValue<string>())));
 
-            // 最後一頁目前會回傳原本的令牌，所以令牌沒有變化也視為結束
-            var nextToken = json["nextPageToken"]?.GetValue<string>();
-            if (string.IsNullOrEmpty(nextToken) || nextToken == token)
+            token = json["nextPageToken"]?.GetValue<string>();
+            if (!string.IsNullOrEmpty(token))
             {
-                break;
+                seen.Add(token).Should().BeTrue("令牌重複，分頁不會結束");
             }
+        } while (!string.IsNullOrEmpty(token));
 
-            token = nextToken;
-        }
-
-        this.ScenarioContext.Set(ids, PagedIdsKey);
+        this.ScenarioContext.Set(pages, PagesKey);
     }
 
-    [Then(@"逐頁取得的會員 Id 依序為 ""(.*)""")]
-    public void Then逐頁取得的會員Id依序為(string expected)
+    [Then(@"各頁的會員 Id 為 ""(.*)""")]
+    public void Then各頁的會員Id為(string expected)
     {
-        var actual = this.ScenarioContext.Get<List<string>>(PagedIdsKey);
-        string.Join(",", actual).Should().Be(expected);
+        var actual = this.ScenarioContext.Get<List<string>>(PagesKey);
+        string.Join(";", actual).Should().Be(expected);
     }
 
     [Then(@"分頁快取已寫入")]
     public async Task Then分頁快取已寫入()
     {
-        // 產品端寫快取沒有 await，先確認寫入完成，下一個請求才必定讀得到
+        // 確認快取確實寫入，後續的快取斷言才有意義
         await using var redis = await ConnectRedisAsync();
         var server = redis.GetServer(redis.GetEndPoints().Single());
         for (var retry = 0; retry < 100; retry++)
@@ -149,10 +222,10 @@ public class 會員Step : Steps
         (await dbContext.Members.CountAsync(p => p.Email == email)).Should().Be(expected);
     }
 
-    [Then(@"預期回傳內容的 code 不是 ""(.*)""")]
-    public void Then預期回傳內容的code不是(string unexpected)
+    [Then(@"預期回傳內容沒有 data")]
+    public void Then預期回傳內容沒有data()
     {
-        this.ScenarioContext.GetJsonNode()["code"]!.GetValue<string>().Should().NotBe(unexpected);
+        this.ScenarioContext.GetJsonNode()["data"].Should().BeNull(this.ScenarioContext.GetHttpResponseBody());
     }
 
     [Then(@"預期回應內容不包含 ""(.*)""")]
@@ -171,23 +244,54 @@ public class 會員Step : Steps
 
     private static Task<ConnectionMultiplexer> ConnectRedisAsync()
     {
-        var options = ConfigurationOptions.Parse(Environment.GetEnvironmentVariable(nameof(SYS_REDIS_URL))!);
+        // 只連 BaseStep 自己建立的容器，不讀環境變數，避免 FLUSHDB 清到本機其他 Redis
+        var connectionString = BaseStep.RedisContainerConnectionString
+                               ?? throw new InvalidOperationException("測試用 Redis 容器尚未建立");
+        var options = ConfigurationOptions.Parse(connectionString);
         options.AllowAdmin = true;
         return ConnectionMultiplexer.ConnectAsync(options);
     }
 
-    private static async Task ExecuteSqlAsync(string sql)
+    private static MemberDbContext CreateDbContext()
     {
         var options = new DbContextOptionsBuilder<MemberDbContext>()
             .UseSqlServer(Environment.GetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING)))
             .Options;
-        await using var dbContext = new MemberDbContext(options);
+        var dbContext = new MemberDbContext(options);
         Testing.Common.SqlServerGenerateScript.OnlySupportLocal(dbContext.Database.GetConnectionString());
+        return dbContext;
+    }
+
+    private static async Task ExecuteSqlAsync(string sql)
+    {
+        await using var dbContext = CreateDbContext();
         await dbContext.Database.ExecuteSqlRawAsync(sql);
     }
 
     private class ThrowingUuidProvider : IUuidProvider
     {
         public string NewId() => throw new NotSupportedException("非預期例外");
+    }
+
+    private class FixedUuidProvider(string id) : IUuidProvider
+    {
+        public string NewId() => id;
+    }
+
+    private class CompetingUuidProvider(Action compete) : IUuidProvider
+    {
+        public int Calls { get; private set; }
+
+        public string NewId()
+        {
+            Calls++;
+            compete();
+            return Guid.NewGuid().ToString();
+        }
+    }
+
+    private class ThrowingDbContextFactory : IDbContextFactory<MemberDbContext>
+    {
+        public MemberDbContext CreateDbContext() => throw new NotSupportedException("非預期例外");
     }
 }

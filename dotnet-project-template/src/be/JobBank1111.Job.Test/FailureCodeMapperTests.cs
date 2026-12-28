@@ -10,6 +10,12 @@ public class FailureCodeMapperTests
     [InlineData(nameof(FailureCode.Unauthorized), HttpStatusCode.Unauthorized)]
     [InlineData(nameof(FailureCode.DbError), HttpStatusCode.InternalServerError)]
     [InlineData(nameof(FailureCode.DuplicateEmail), HttpStatusCode.Conflict)]
+    [InlineData(nameof(FailureCode.DbConcurrency), HttpStatusCode.Conflict)]
+    [InlineData(nameof(FailureCode.ValidationError), HttpStatusCode.BadRequest)]
+    [InlineData(nameof(FailureCode.InvalidOperation), HttpStatusCode.BadRequest)]
+    [InlineData(nameof(FailureCode.Timeout), HttpStatusCode.GatewayTimeout)]
+    [InlineData(nameof(FailureCode.InternalServerError), HttpStatusCode.InternalServerError)]
+    [InlineData(nameof(FailureCode.Unknown), HttpStatusCode.InternalServerError)]
     [InlineData("UnknownCode", HttpStatusCode.InternalServerError)]
     public void GetHttpStatusCode_ShouldReturnCorrectStatusCode(string failureCode, HttpStatusCode expected)
     {

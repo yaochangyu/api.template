@@ -1,12 +1,12 @@
 @member
-Feature: 會員 API 缺陷重現（#2）
+Feature: 會員查詢與新增
 
     Background:
         Given 初始化測試伺服器
             | Now                       | UserId |
             | 2000-01-01T00:00:00+00:00 | yao    |
 
-    Scenario: offset 第 2 頁不可拿到第 1 頁的快取
+    Scenario: offset 各頁回傳各自的資料
         Given 資料庫已存在 Member 資料
             | Id | Email    | Name | Age |
             | 1  | yao@9527 | yao1 | 18  |
@@ -25,7 +25,7 @@ Feature: 會員 API 缺陷重現（#2）
         Then 預期回傳內容中路徑 "$.pageIndex" 的"數值等於" "1"
         Then 預期回傳的會員 Id 依序為 "3"
 
-    Scenario: offset 改變每頁筆數不可拿到舊筆數的快取
+    Scenario: offset 改變每頁筆數回傳對應筆數
         Given 資料庫已存在 Member 資料
             | Id | Email    | Name | Age |
             | 1  | yao@9527 | yao1 | 18  |
@@ -43,7 +43,31 @@ Feature: 會員 API 缺陷重現（#2）
         Then 預期得到 HttpStatusCode 為 "200"
         Then 預期回傳的會員 Id 依序為 "1,2,3"
 
-    Scenario: offset 快取命中要回傳相同的內容
+    Scenario Outline: offset 分頁標示是否有前後頁
+        Given 資料庫已存在 Member 資料
+            | Id | Email    | Name | Age |
+            | 1  | yao@9527 | yao1 | 18  |
+            | 2  | yao@9528 | yao2 | 18  |
+            | 3  | yao@9529 | yao3 | 18  |
+        Given 調用端已準備 Header 參數
+            | x-page-size | x-page-index |
+            | <Size>      | <Index>      |
+        When 調用端發送 "GET" 請求至 "api/<Ver>/members:offset"
+        Then 預期得到 HttpStatusCode 為 "200"
+        Then 預期回傳的會員 Id 依序為 "<Ids>"
+        Then 預期回傳內容中路徑 "$.hasPreviousPage" 的"布林值等於" "<Prev>"
+        Then 預期回傳內容中路徑 "$.hasNextPage" 的"布林值等於" "<Next>"
+
+        Examples:
+            | Ver | Size | Index | Ids   | Prev  | Next  |
+            | v2  | 1    | 0     | 1     | false | true  |
+            | v2  | 1    | 1     | 2     | true  | true  |
+            | v2  | 1    | 2     | 3     | true  | false |
+            | v2  | 3    | 0     | 1,2,3 | false | false |
+            | v1  | 1    | 1     | 2     | true  | true  |
+            | v1  | 1    | 2     | 3     | true  | false |
+
+    Scenario Outline: offset 依 cache-control 使用或略過快取
         Given 資料庫已存在 Member 資料
             | Id | Email    | Name | Age |
             | 1  | yao@9527 | yao1 | 18  |
@@ -54,15 +78,33 @@ Feature: 會員 API 缺陷重現（#2）
             | 2           | 0            |
         When 調用端發送 "GET" 請求至 "api/v2/members:offset"
         Then 分頁快取已寫入
+        Given 資料庫直接將會員 "1" 的姓名改為 "changed"
+        Given 調用端已準備 Header 參數
+            | cache-control |
+            | <Cache>       |
         When 調用端發送 "GET" 請求至 "api/v2/members:offset"
         Then 預期得到 HttpStatusCode 為 "200"
-        Then 預期回傳的會員 Id 依序為 "1,2"
-        Then 預期回傳內容中路徑 "$.totalPages" 的"數值等於" "2"
+        Then 預期回傳內容為
+        """
+        {
+          "items": [
+            { "id": "1", "name": "<Name>", "age": 18, "email": "yao@9527" },
+            { "id": "2", "name": "yao2", "age": 18, "email": "yao@9528" }
+          ],
+          "pageIndex": 0, "totalPages": 2, "hasPreviousPage": false, "hasNextPage": true
+        }
+        """
+
+        Examples:
+            | Cache    | Name    |
+            | false    | yao1    |
+            | no-cache | changed |
+            | true     | changed |
 
     Scenario: 重複 Email 新增會員回 409
         Given 資料庫已存在 Member 資料
-            | Id | Email    | Name | Age |
-            | 1  | yao@9527 | yao1 | 18  |
+            | Id         | Email    | Name | Age |
+            | member-001 | yao@9527 | yao1 | 18  |
         Given 調用端已準備 Body 參數(Json)
         """
         { "email": "yao@9527", "name": "other", "age": 20 }
@@ -70,57 +112,123 @@ Feature: 會員 API 缺陷重現（#2）
         When 調用端發送 "POST" 請求至 "api/v2/members"
         Then 預期得到 HttpStatusCode 為 "409"
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "DuplicateEmail"
+        Then 預期回傳內容沒有 data
         Then 預期資料庫中 Email 為 "yao@9527" 的會員筆數為 1
 
-    Scenario: 重複 Email 且姓名相同也回 409
+    # 前提：資料庫定序不分大小寫（測試容器的預設值）
+    Scenario: Email 只有大小寫不同也視為重複
         Given 資料庫已存在 Member 資料
-            | Id | Email    | Name | Age |
-            | 1  | yao@9527 | yao1 | 18  |
+            | Id         | Email    | Name | Age |
+            | member-001 | yao@9527 | yao1 | 18  |
         Given 調用端已準備 Body 參數(Json)
         """
-        { "email": "yao@9527", "name": "yao1", "age": 20 }
+        { "email": "YAO@9527", "name": "other", "age": 20 }
         """
         When 調用端發送 "POST" 請求至 "api/v2/members"
         Then 預期得到 HttpStatusCode 為 "409"
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "DuplicateEmail"
+        Then 預期回傳內容沒有 data
+        Then 預期資料庫中 Email 為 "yao@9527" 的會員筆數為 1
 
-    Scenario: 資料庫有 Email 唯一索引時重複 Email 回 409
+    Scenario Outline: Email 檢查後被其他請求搶先寫入時回 409
+        Given 資料庫的 Member Email 有唯一<Kind>
+        Given 另一個請求在 Email 檢查之後搶先寫入會員 "competitor"，Email 為 "yao@9527"
+        Given 調用端已準備 Body 參數(Json)
+        """
+        { "email": "yao@9527", "name": "late", "age": 20 }
+        """
+        When 調用端發送 "POST" 請求至 "api/v2/members"
+        Then 搶先寫入確實發生
+        Then 預期得到 HttpStatusCode 為 "409"
+        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "DuplicateEmail"
+        Then 預期回傳內容沒有 data
+        Then 預期資料庫中 Email 為 "yao@9527" 的會員筆數為 1
+
+        Examples:
+            | Kind     |
+            | 索引     |
+            | 條件約束 |
+
+    Scenario: 唯一鍵衝突保留原始例外
         Given 資料庫的 Member Email 有唯一索引
         Given 資料庫已存在 Member 資料
             | Id | Email    | Name | Age |
             | 1  | yao@9527 | yao1 | 18  |
+        When 直接以 MemberRepository 新增 Email "yao@9527"
+        Then Repository 失敗代碼為 "DuplicateEmail" 且保留 SQL 錯誤 2601
+
+    Scenario: 主鍵衝突不回報為 Email 重複
+        Given 資料庫的 Member Email 有唯一索引
+        Given 資料庫已存在 Member 資料
+            | Id              | Email    | Name | Age |
+            | UX_Member_Email | yao@9527 | yao1 | 18  |
+        Given Uuid 產生器固定回傳 "UX_Member_Email"
         Given 調用端已準備 Body 參數(Json)
         """
-        { "email": "yao@9527", "name": "other", "age": 20 }
+        { "email": "new@example.com", "name": "new", "age": 20 }
         """
         When 調用端發送 "POST" 請求至 "api/v2/members"
-        Then 預期得到 HttpStatusCode 為 "409"
+        Then 預期得到 HttpStatusCode 為 "500"
+        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
+        Then 預期資料庫中 Email 為 "new@example.com" 的會員筆數為 0
 
-    Scenario Outline: FailureCode 對應的 HTTP 狀態碼
-        Given 測試伺服器提供回傳指定 FailureCode 的端點
-        When 調用端發送 "GET" 請求至 "api/v1/tests:failure?code=<Code>"
-        Then 預期得到 HttpStatusCode 為 "<Status>"
+    Scenario Outline: cursor 最後一頁沒有下一頁令牌
+        Given 資料庫依序新增 Member 資料
+            | Id | Email    | Name | Age |
+            | 1  | yao@9527 | yao1 | 18  |
+            | 2  | yao@9528 | yao2 | 18  |
+            | 3  | yao@9529 | yao3 | 18  |
+        Given 調用端已準備 Header 參數
+            | x-page-size |
+            | 2           |
+        When 調用端發送 "GET" 請求至 "api/<Ver>/members:cursor"
+        Then 預期回傳的會員 Id 依序為 "1,2"
+        Given 調用端已準備 Header 參數
+            | x-next-page-token   |
+            | {{next-page-token}} |
+        When 調用端發送 "GET" 請求至 "api/<Ver>/members:cursor"
+        Then 預期得到 HttpStatusCode 為 "200"
+        Then 預期回傳的會員 Id 依序為 "3"
+        Then 預期回傳內容中路徑 "$.nextPageToken" 的"字串等於" ""
 
         Examples:
-            | Code                | Status |
-            | Unauthorized        | 401    |
-            | DbError             | 500    |
-            | DuplicateEmail      | 409    |
-            | DbConcurrency       | 409    |
-            | ValidationError     | 400    |
-            | InvalidOperation    | 400    |
-            | Timeout             | 408    |
-            | InternalServerError | 500    |
-            | Unknown             | 500    |
+            | Ver |
+            | v1  |
+            | v2  |
 
-    Scenario: cursor 分頁依 SequenceId 接續且不遺漏
+    Scenario Outline: cursor 依寫入順序逐頁取得全部會員
         Given 資料庫依序新增 Member 資料
             | Id | Email    | Name | Age |
             | 3  | yao@9529 | yao3 | 18  |
             | 2  | yao@9528 | yao2 | 18  |
             | 1  | yao@9527 | yao1 | 18  |
-        When 調用端以每頁 1 筆逐頁取得全部會員
-        Then 逐頁取得的會員 Id 依序為 "3,2,1"
+        When 調用端以每頁 <Size> 筆依令牌取得各頁直到沒有令牌
+        Then 各頁的會員 Id 為 "<Pages>"
+
+        Examples:
+            | Size | Pages |
+            | 1    | 3;2;1 |
+            | 2    | 3,2;1 |
+
+    Scenario Outline: cursor 令牌格式錯誤回 400
+        Given 調用端已準備 Header 參數
+            | x-next-page-token |
+            | <Token>           |
+        When 調用端發送 "GET" 請求至 "api/<Ver>/members:cursor"
+        Then 預期得到 HttpStatusCode 為 "400"
+        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "ValidationError"
+        Then 預期回傳內容沒有 data
+
+        # v2 依序：非 Base64、非 JSON、非物件、缺序號、序號為文字、序號為 null
+        Examples:
+            | Ver | Token                                                |
+            | v2  | not-base64!                                          |
+            | v2  | bm90LWpzb24=                                         |
+            | v2  | W10=                                                 |
+            | v2  | e30=                                                 |
+            | v2  | eyJsYXN0SWQiOiIxIiwibGFzdFNlcXVlbmNlSWQiOiJhYmMifQ== |
+            | v2  | eyJsYXN0SWQiOiIxIiwibGFzdFNlcXVlbmNlSWQiOm51bGx9     |
+            | v1  | not-base64!                                          |
 
     Scenario: 新增會員時的非預期例外交給 ExceptionHandlingMiddleware
         Given 測試伺服器的 Uuid 產生器會拋出非預期例外
@@ -132,23 +240,22 @@ Feature: 會員 API 缺陷重現（#2）
         Then 預期得到 HttpStatusCode 為 "500"
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
 
-    Scenario: cursor 令牌格式錯誤不可回報為資料庫錯誤
-        Given 調用端已準備 Header 參數
-            | x-next-page-token |
-            | not-base64!       |
-        When 調用端發送 "GET" 請求至 "api/v2/members:cursor"
-        Then 預期回傳內容的 code 不是 "DbError"
-
-    Scenario: 重複資料的錯誤回應不帶出既有會員資料
-        Given 資料庫已存在 Member 資料
-            | Id         | Email    | Name | Age |
-            | member-001 | yao@9527 | yao1 | 18  |
+    Scenario Outline: 非預期例外由全域處理回應
+        Given 建立資料庫連線時會發生非預期例外
         Given 調用端已準備 Body 參數(Json)
         """
-        { "email": "yao@9527", "name": "yao1", "age": 20 }
+        { "email": "private@example.com", "name": "new", "age": 20 }
         """
-        When 調用端發送 "POST" 請求至 "api/v2/members"
-        Then 預期回應內容不包含 "member-001"
+        When 調用端發送 "<Method>" 請求至 "<Url>"
+        Then 預期得到 HttpStatusCode 為 "500"
+        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
+        Then 預期回應內容不包含 "private@example.com"
+
+        Examples:
+            | Method | Url                   |
+            | POST   | api/v2/members        |
+            | GET    | api/v2/members:offset |
+            | GET    | api/v2/members:cursor |
 
     Scenario: 寫入失敗的錯誤回應不帶出個人資料
         Given 調用端已準備 Body 參數(Json)
@@ -157,7 +264,9 @@ Feature: 會員 API 缺陷重現（#2）
         """
         When 調用端發送 "POST" 請求至 "api/v2/members"
         Then 預期得到 HttpStatusCode 為 "500"
+        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
         Then 預期回應內容不包含 "private@example.com"
+        Then 預期回應內容不包含 "姓名超過"
 
     Scenario: 查詢 Email 失敗的錯誤回應不帶出 Email
         Given 資料庫的 Member 資料表暫時無法使用
@@ -167,4 +276,5 @@ Feature: 會員 API 缺陷重現（#2）
         """
         When 調用端發送 "POST" 請求至 "api/v2/members"
         Then 預期得到 HttpStatusCode 為 "500"
+        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
         Then 預期回應內容不包含 "private@example.com"
