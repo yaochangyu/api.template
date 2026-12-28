@@ -40,16 +40,30 @@ public class 資料庫Migration與索引Step : Steps
             """
             SELECT COUNT(*) AS [Value]
             FROM sys.indexes i
-            INNER JOIN sys.index_columns ic ON i.object_id = ic.object_id AND i.index_id = ic.index_id
-            INNER JOIN sys.columns c ON ic.object_id = c.object_id AND ic.column_id = c.column_id
             WHERE i.object_id = OBJECT_ID({0})
               AND i.name = {1}
               AND i.is_unique = 1
-              AND c.name = {2}
+              AND i.is_disabled = 0
+              AND (
+                  SELECT COUNT(*)
+                  FROM sys.index_columns ic
+                  WHERE ic.object_id = i.object_id
+                    AND ic.index_id = i.index_id
+                    AND ic.is_included_column = 0
+              ) = 1
+              AND EXISTS (
+                  SELECT 1
+                  FROM sys.index_columns ic
+                  INNER JOIN sys.columns c ON ic.object_id = c.object_id AND ic.column_id = c.column_id
+                  WHERE ic.object_id = i.object_id
+                    AND ic.index_id = i.index_id
+                    AND ic.is_included_column = 0
+                    AND c.name = {2}
+              )
             """,
             tableName, indexName, columnName).SingleAsync();
 
-        count.Should().Be(1, $"資料表 {tableName} 應有名為 {indexName} 的唯一索引涵蓋 {columnName}");
+        count.Should().Be(1, $"資料表 {tableName} 應有名為 {indexName} 的單欄唯一索引涵蓋 {columnName}");
     }
 
     [Then(@"資料表 ""(.*)"" 應有涵蓋欄位 ""(.*)"" 的唯一索引")]
@@ -60,14 +74,28 @@ public class 資料庫Migration與索引Step : Steps
             """
             SELECT COUNT(*) AS [Value]
             FROM sys.indexes i
-            INNER JOIN sys.index_columns ic ON i.object_id = ic.object_id AND i.index_id = ic.index_id
-            INNER JOIN sys.columns c ON ic.object_id = c.object_id AND ic.column_id = c.column_id
             WHERE i.object_id = OBJECT_ID({0})
               AND i.is_unique = 1
-              AND c.name = {1}
+              AND i.is_disabled = 0
+              AND (
+                  SELECT COUNT(*)
+                  FROM sys.index_columns ic
+                  WHERE ic.object_id = i.object_id
+                    AND ic.index_id = i.index_id
+                    AND ic.is_included_column = 0
+              ) = 1
+              AND EXISTS (
+                  SELECT 1
+                  FROM sys.index_columns ic
+                  INNER JOIN sys.columns c ON ic.object_id = c.object_id AND ic.column_id = c.column_id
+                  WHERE ic.object_id = i.object_id
+                    AND ic.index_id = i.index_id
+                    AND ic.is_included_column = 0
+                    AND c.name = {1}
+              )
             """,
             tableName, columnName).SingleAsync();
 
-        count.Should().BeGreaterThanOrEqualTo(1, $"資料表 {tableName} 應有涵蓋 {columnName} 的唯一索引");
+        count.Should().BeGreaterThanOrEqualTo(1, $"資料表 {tableName} 應有涵蓋 {columnName} 的單欄唯一索引");
     }
 }

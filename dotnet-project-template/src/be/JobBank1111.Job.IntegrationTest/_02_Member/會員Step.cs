@@ -25,14 +25,17 @@ public class 會員Step : Steps
     [AfterScenario("member")]
     public async Task ResetRedisAndSchema()
     {
-        // 快取與結構異動不在 BaseStep 的清資料範圍，前後都要還原，避免污染其他情境。
+        // 快取與結構異動不在 BaseStep 的清資料範圍，前後都要還原回 Migration 基準狀態，避免污染其他情境。
         // 先還原資料庫，Redis 連線失敗時資料表才不會停在改名狀態
         await ExecuteSqlAsync("IF OBJECT_ID('Member_Unavailable') IS NOT NULL EXEC sp_rename 'Member_Unavailable', 'Member';");
         await ExecuteSqlAsync($"""
-            IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '{EmailUniqueName}')
-                ALTER TABLE Member DROP CONSTRAINT {EmailUniqueName};
-            IF EXISTS (SELECT 1 FROM sys.indexes WHERE name = '{EmailUniqueName}')
-                DROP INDEX {EmailUniqueName} ON Member;
+            IF OBJECT_ID('Member') IS NOT NULL
+            BEGIN
+                IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '{EmailUniqueName}')
+                    ALTER TABLE Member DROP CONSTRAINT {EmailUniqueName};
+                IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = '{EmailUniqueName}')
+                    CREATE UNIQUE INDEX {EmailUniqueName} ON Member (Email);
+            END
             """);
 
         await using var redis = await ConnectRedisAsync();
@@ -42,13 +45,23 @@ public class 會員Step : Steps
     [Given(@"資料庫的 Member Email 有唯一索引")]
     public Task Given資料庫的MemberEmail有唯一索引()
     {
-        return ExecuteSqlAsync($"CREATE UNIQUE INDEX {EmailUniqueName} ON Member (Email);");
+        return ExecuteSqlAsync($"""
+            IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '{EmailUniqueName}')
+                ALTER TABLE Member DROP CONSTRAINT {EmailUniqueName};
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = '{EmailUniqueName}')
+                CREATE UNIQUE INDEX {EmailUniqueName} ON Member (Email);
+            """);
     }
 
     [Given(@"資料庫的 Member Email 有唯一條件約束")]
     public Task Given資料庫的MemberEmail有唯一條件約束()
     {
-        return ExecuteSqlAsync($"ALTER TABLE Member ADD CONSTRAINT {EmailUniqueName} UNIQUE (Email);");
+        return ExecuteSqlAsync($"""
+            IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = '{EmailUniqueName}' AND is_unique_constraint = 0)
+                DROP INDEX {EmailUniqueName} ON Member;
+            IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '{EmailUniqueName}')
+                ALTER TABLE Member ADD CONSTRAINT {EmailUniqueName} UNIQUE (Email);
+            """);
     }
 
     [Given(@"資料庫的 Member 資料表暫時無法使用")]
