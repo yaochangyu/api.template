@@ -77,7 +77,7 @@ public class ExceptionHandlingMiddleware
         await context.Response.WriteAsync(jsonResponse, context.RequestAborted);
     }
 
-    private TraceContext GetTraceContext(HttpContext context)
+    private static TraceContext GetTraceContext(HttpContext context)
     {
         var contextGetter = context.RequestServices.GetService<IContextGetter<TraceContext>>();
         return contextGetter?.Get() ?? new TraceContext

@@ -8,10 +8,10 @@ public class MemoryCacheProvider : ICacheProvider
     private readonly CacheProviderOptions _options;
 
     public MemoryCacheProvider(IMemoryCache memoryCache,
-                               CacheProviderOptions options = null)
+                               CacheProviderOptions? options = null)
     {
         this._memoryCache = memoryCache;
-        this._options = options;
+        this._options = options ?? new CacheProviderOptions();
     }
 
     public Task<T?> GetAsync<T>(string key, CancellationToken cancel = default)

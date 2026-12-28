@@ -199,7 +199,8 @@ public class 正式環境預設值Step : Steps
     [Then(@"回應標頭 ""(.*)"" 應等於 ""(.*)""")]
     public void Then回應標頭應等於(string headerName, string expectedValue)
     {
-        var response = this.ScenarioContext.GetHttpResponse();
+        var response = this.ScenarioContext.GetHttpResponse()
+            ?? throw new InvalidOperationException("HttpResponse 尚未設定");
         response.Headers.TryGetValues(headerName, out var values).Should().BeTrue($"回應標頭缺少 {headerName}");
         values.Should().Contain(expectedValue);
     }
@@ -262,7 +263,8 @@ public class 正式環境預設值Step : Steps
     [Then(@"回應標頭 ""(.*)"" 不應包含不合法的 x-trace-id ""(.*)""")]
     public void Then回應標頭不應包含不合法的TraceId(string headerName, string kind)
     {
-        var response = this.ScenarioContext.GetHttpResponse();
+        var response = this.ScenarioContext.GetHttpResponse()
+            ?? throw new InvalidOperationException("HttpResponse 尚未設定");
         response.Headers.TryGetValues(headerName, out var values).Should().BeTrue($"回應標頭缺少 {headerName}");
         var actual = values!.Single();
         actual.Should().NotBeNullOrWhiteSpace();
@@ -279,7 +281,8 @@ public class 正式環境預設值Step : Steps
     [Then(@"預期回傳內容中路徑 ""(.*)"" 的""字串等於"" 回應標頭 ""(.*)""")]
     public void Then預期回傳內容中路徑的字串等於回應標頭(string path, string headerName)
     {
-        var response = this.ScenarioContext.GetHttpResponse();
+        var response = this.ScenarioContext.GetHttpResponse()
+            ?? throw new InvalidOperationException("HttpResponse 尚未設定");
         var expected = response.Headers.GetValues(headerName).Single();
         var actual = Json.Path.JsonPath.Parse(path).Evaluate(this.ScenarioContext.GetJsonNode()).Matches.Single().Value?.GetValue<string>();
         actual.Should().Be(expected);

@@ -71,7 +71,9 @@ public class 健康檢查Step : Steps
         this.ScenarioContext.SetHttpStatusCode(httpResponse.StatusCode);
         if (!string.IsNullOrWhiteSpace(responseBody))
         {
-            this.ScenarioContext.SetJsonNode(JsonNode.Parse(responseBody));
+            this.ScenarioContext.SetJsonNode(
+                JsonNode.Parse(responseBody)
+                ?? throw new InvalidOperationException("回應 JSON 不可為 null"));
         }
 
         stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(maxSeconds));

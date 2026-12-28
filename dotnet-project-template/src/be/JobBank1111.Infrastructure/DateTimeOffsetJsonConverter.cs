@@ -11,8 +11,10 @@ public class DateTimeOffsetJsonConverter : JsonConverter<DateTimeOffset>
         Type typeToConvert,
         JsonSerializerOptions options)
     {
+        var raw = reader.GetString()
+            ?? throw new JsonException("DateTimeOffset 字串不可為 null。");
         return DateTimeOffset.Parse(
-            reader.GetString(),
+            raw,
             DateTimeExtensions.DefaultDateTimeCultureInfo,
             DateTimeStyles.AdjustToUniversal);
     }

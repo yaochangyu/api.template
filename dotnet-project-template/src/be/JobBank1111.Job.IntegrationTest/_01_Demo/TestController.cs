@@ -20,6 +20,10 @@ public class TestController : ControllerBase
     /// </summary>
     [HttpGet]
     [Route("api/v1/tests:throw")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Performance",
+        "CA1822:Mark members as static",
+        Justification = "ASP.NET Core MVC controller action method must be an instance method.")]
     public ActionResult ThrowException()
     {
         throw new InvalidOperationException("敏感內部錯誤：Server=db;Password=secret");

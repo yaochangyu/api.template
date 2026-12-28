@@ -18,8 +18,8 @@ public static class ServiceCollectionExtension
             accessor.Set(traceContext);
             return accessor;
         });
-        services.AddSingleton<IContextGetter<TraceContext>>(p => p.GetService<ContextAccessor<TraceContext>>());
-        services.AddSingleton<IContextSetter<TraceContext>>(p => p.GetService<ContextAccessor<TraceContext>>());
+        services.AddSingleton<IContextGetter<TraceContext>>(p => p.GetRequiredService<ContextAccessor<TraceContext>>());
+        services.AddSingleton<IContextSetter<TraceContext>>(p => p.GetRequiredService<ContextAccessor<TraceContext>>());
         return services;
     }
 }

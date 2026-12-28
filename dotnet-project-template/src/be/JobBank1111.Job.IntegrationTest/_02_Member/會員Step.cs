@@ -23,7 +23,7 @@ public class 會員Step : Steps
 
     [BeforeScenario("member")]
     [AfterScenario("member")]
-    public async Task ResetRedisAndSchema()
+    public static async Task ResetRedisAndSchema()
     {
         // 快取與結構異動不在 BaseStep 的清資料範圍，前後都要還原回 Migration 基準狀態，避免污染其他情境。
         // 先還原資料庫，Redis 連線失敗時資料表才不會停在改名狀態
@@ -43,7 +43,7 @@ public class 會員Step : Steps
     }
 
     [Given(@"資料庫的 Member Email 有唯一索引")]
-    public Task Given資料庫的MemberEmail有唯一索引()
+    public static Task Given資料庫的MemberEmail有唯一索引()
     {
         return ExecuteSqlAsync($"""
             IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '{EmailUniqueName}')
@@ -54,7 +54,7 @@ public class 會員Step : Steps
     }
 
     [Given(@"資料庫的 Member Email 有唯一條件約束")]
-    public Task Given資料庫的MemberEmail有唯一條件約束()
+    public static Task Given資料庫的MemberEmail有唯一條件約束()
     {
         return ExecuteSqlAsync($"""
             IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = '{EmailUniqueName}' AND is_unique_constraint = 0)
@@ -65,7 +65,7 @@ public class 會員Step : Steps
     }
 
     [Given(@"資料庫的 Member 資料表暫時無法使用")]
-    public Task Given資料庫的Member資料表暫時無法使用()
+    public static Task Given資料庫的Member資料表暫時無法使用()
     {
         return ExecuteSqlAsync("EXEC sp_rename 'Member', 'Member_Unavailable';");
     }
@@ -204,7 +204,7 @@ public class 會員Step : Steps
     }
 
     [Then(@"分頁快取已寫入")]
-    public async Task Then分頁快取已寫入()
+    public static async Task Then分頁快取已寫入()
     {
         // 確認快取確實寫入，後續的快取斷言才有意義
         await using var redis = await ConnectRedisAsync();
@@ -223,7 +223,7 @@ public class 會員Step : Steps
     }
 
     [Then(@"分頁快取不應被寫入")]
-    public async Task Then分頁快取不應被寫入()
+    public static async Task Then分頁快取不應被寫入()
     {
         await using var redis = await ConnectRedisAsync();
         var server = redis.GetServer(redis.GetEndPoints().Single());
@@ -286,11 +286,13 @@ public class 會員Step : Steps
 
     private static MemberDbContext CreateDbContext()
     {
+        var connectionString = Environment.GetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING))
+            ?? throw new InvalidOperationException($"缺少環境變數 {nameof(SYS_DATABASE_CONNECTION_STRING)}");
         var options = new DbContextOptionsBuilder<MemberDbContext>()
-            .UseSqlServer(Environment.GetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING)))
+            .UseSqlServer(connectionString)
             .Options;
         var dbContext = new MemberDbContext(options);
-        Testing.Common.SqlServerGenerateScript.OnlySupportLocal(dbContext.Database.GetConnectionString());
+        Testing.Common.SqlServerGenerateScript.OnlySupportLocal(connectionString);
         return dbContext;
     }
 

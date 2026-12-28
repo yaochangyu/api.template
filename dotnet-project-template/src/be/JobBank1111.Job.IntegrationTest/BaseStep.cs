@@ -29,8 +29,8 @@ namespace JobBank1111.Job.WebAPI.IntegrationTest;
 public class BaseStep : Steps
 {
     private readonly ITestOutputHelper _testOutputHelper;
-    private static HttpClient ExternalClient;
-    static IServiceProvider ServiceProvider;
+    private static HttpClient? ExternalClient;
+    static IServiceProvider? ServiceProvider;
     private static readonly List<IContainer> TestContainers = [];
 
     /// <summary>
@@ -69,7 +69,7 @@ public class BaseStep : Steps
 
         async Task InitialDatabase(IServiceProvider serviceProvider)
         {
-            var dbContextFactory = serviceProvider.GetService<IDbContextFactory<MemberDbContext>>();
+            var dbContextFactory = serviceProvider.GetRequiredService<IDbContextFactory<MemberDbContext>>();
             await using var dbContext = await dbContextFactory.CreateDbContextAsync();
             await dbContext.Initial();
         }
@@ -118,9 +118,10 @@ public class BaseStep : Steps
     }
 
     [BeforeScenario]
-    public async Task BeforeScenario()
+    public static Task BeforeScenario()
     {
-        this.ClearData(ServiceProvider);
+        ClearData(ServiceProvider);
+        return Task.CompletedTask;
     }
 
     private static IServiceProvider CreateServiceProvider()
@@ -134,8 +135,12 @@ public class BaseStep : Steps
         return serviceProvider;
     }
 
-    private void ClearData(IServiceProvider serviceProvider)
+    private static void ClearData(IServiceProvider? serviceProvider)
     {
+        if (serviceProvider is null)
+        {
+            throw new InvalidOperationException("ServiceProvider 尚未初始化");
+        }
         var contextFactory = serviceProvider.GetRequiredService<IDbContextFactory<MemberDbContext>>();
         using var dbContext = contextFactory.CreateDbContext();
         dbContext.ClearAllData();
@@ -145,10 +150,11 @@ public class BaseStep : Steps
     public async Task Given資料庫已存在Member資料(Table table)
     {
         var userId = this.ScenarioContext.GetUserId();
-        var now = this.ScenarioContext.GetUtcNow().Value;
+        var now = this.ScenarioContext.GetUtcNow()
+            ?? throw new InvalidOperationException("ScenarioContext 缺少 UtcNow");
         var toDb = table.CreateSet<DB.Member>(p => new DB.Member
         {
-            Id = null,
+            Id = string.Empty,
             Name = null,
             Age = null,
             SequenceId = 0,
@@ -156,7 +162,7 @@ public class BaseStep : Steps
             CreatedBy = userId,
             ChangedAt = now,
             ChangedBy = userId,
-            Email = null
+            Email = string.Empty
         });
         await using var dbContext = await this.ScenarioContext.GetMemberDbContextFactory().CreateDbContextAsync();
         await dbContext.Members.AddRangeAsync(toDb);
@@ -164,10 +170,11 @@ public class BaseStep : Steps
     }
 
     [Given(@"建立假端點，HttpMethod = ""(.*)""，URL = ""(.*)""，StatusCode = ""(.*)""，ResponseContent =")]
-    public async Task Given建立假端點HttpMethodUrlStatusCodeResponseContent(
+    public static async Task Given建立假端點HttpMethodUrlStatusCodeResponseContent(
         string httpMethod, string url, int statusCode, string body)
     {
-        var client = ExternalClient;
+        var client = ExternalClient
+            ?? throw new InvalidOperationException("ExternalClient 尚未初始化");
         await MockedServerAssistant.PutNewEndPointAsync(client, httpMethod, url, statusCode, body);
     }
 
@@ -175,7 +182,7 @@ public class BaseStep : Steps
     public async Task When調用端發送請求至(string methodName, string url)
     {
         var client = this.ScenarioContext.GetHttpClient();
-        var baseUrl = client.BaseAddress.ToString();
+        var baseUrl = client.BaseAddress?.ToString() ?? string.Empty;
         var httpMethod = new HttpMethod(methodName);
         var finalUrl = this.AppendQuery(baseUrl, url);
         var headers = this.ScenarioContext.GetOrNewHeaders();
@@ -196,14 +203,18 @@ public class BaseStep : Steps
         if (string.IsNullOrWhiteSpace(responseBody) == false)
         {
             Console.WriteLine(responseBody);
-            var jsonNode = JsonNode.Parse(responseBody);
+            var jsonNode = JsonNode.Parse(responseBody)
+                ?? throw new InvalidOperationException("回應 JSON 不可為 null");
             this.ScenarioContext.SetJsonNode(jsonNode);
             var jsonObject = jsonNode.AsObject();
 
             if (jsonObject.TryGetPropertyValue("nextPageToken", out var nextPageTokenNode))
             {
                 var nextPageToken = nextPageTokenNode?.GetValue<string>();
-                this.ScenarioContext.SetNextPageToken(nextPageToken);
+                if (nextPageToken is not null)
+                {
+                    this.ScenarioContext.SetNextPageToken(nextPageToken);
+                }
             }
         }
     }
@@ -369,7 +380,8 @@ public class BaseStep : Steps
     [Then(@"預期回傳內容為")]
     public void Then預期回傳內容為(string expected)
     {
-        var actual = this.ScenarioContext.GetHttpResponseBody();
+        var actual = this.ScenarioContext.GetHttpResponseBody()
+            ?? throw new InvalidOperationException("HttpResponseBody 尚未設定");
         var expectedJsonNode = JsonNode.Parse(actual);
         JsonAssert.Equal(expected, actual, true);
     }
@@ -408,7 +420,8 @@ public class BaseStep : Steps
     [Given(@"初始化測試伺服器")]
     public void Given初始化測試伺服器(Table table)
     {
-        var row = table.Rows.FirstOrDefault();
+        var row = table.Rows.FirstOrDefault()
+            ?? throw new InvalidOperationException("缺少測試伺服器設定列");
 
         DateTimeOffset? now = null;
         if (row.TryGetValue("Now", out var nowText))
@@ -422,7 +435,9 @@ public class BaseStep : Steps
             this.ScenarioContext.SetUserId(userId);
         }
 
-        var server = new TestServer(now.Value, userId);
+        var server = new TestServer(
+            now ?? throw new InvalidOperationException("缺少 Now 設定"),
+            userId ?? string.Empty);
         var httpClient = server.CreateClient();
         this.ScenarioContext.SetTestServer(server);
         this.ScenarioContext.SetHttpClient(httpClient);
@@ -451,7 +466,7 @@ public class BaseStep : Steps
     }
 
     [Then(@"預期得到 Header 為")]
-    public void Then預期得到Header為(Table table)
+    public static void Then預期得到Header為(Table table)
     {
     }
 

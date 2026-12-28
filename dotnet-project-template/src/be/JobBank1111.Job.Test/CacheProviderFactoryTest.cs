@@ -8,7 +8,7 @@ namespace JobBank1111.Job.Test;
 
 public class CacheProviderFactoryTest
 {
-    private static ICacheProviderFactory? CreateCacheProviderFactory()
+    private static ICacheProviderFactory CreateCacheProviderFactory()
     {
         Environment.SetEnvironmentVariable(nameof(SYS_REDIS_URL), "localhost:6379");
         Environment.SetEnvironmentVariable(nameof(DEFAULT_CACHE_EXPIRATION), "00:00:05");
@@ -21,8 +21,7 @@ public class CacheProviderFactoryTest
         services.AddSingleton<IConfiguration>(configuration);
         services.AddCacheProviderFactory(configuration);
         var serviceProvider = services.BuildServiceProvider();
-        var cacheProviderFactory = serviceProvider.GetService<ICacheProviderFactory>();
-        return cacheProviderFactory;
+        return serviceProvider.GetRequiredService<ICacheProviderFactory>();
     }
 
     // Redis 案例已遷至 JobBank1111.Job.IntegrationTest/CacheProviderRedisTest.cs（Testcontainers，D7）

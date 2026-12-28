@@ -2,7 +2,7 @@
 
 public class PaginatedList<T>
 {
-    public List<T> Items { get; init; }
+    public List<T> Items { get; init; } = new();
 
     public int PageIndex { get; init; }
 

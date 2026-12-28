@@ -27,11 +27,11 @@ public static class ScenarioContextExtension
 
     public static IDbContextFactory<MemberDbContext> GetMemberDbContextFactory(this ScenarioContext context)
     {
-        return GetServiceProvider(context).GetService<IDbContextFactory<MemberDbContext>>();
+        return GetServiceProvider(context).GetRequiredService<IDbContextFactory<MemberDbContext>>();
     }
 
     public static string? GetUserId(this ScenarioContext context)
-        => context.TryGetValue($"UserId", out string userId)
+        => context.TryGetValue($"UserId", out string? userId)
             ? userId
             : null;
 
@@ -86,14 +86,14 @@ public static class ScenarioContextExtension
     public static void SetHttpResponse(this ScenarioContext context, HttpResponseMessage response) =>
         context.Set(response);
 
-    public static HttpResponseMessage GetHttpResponse(this ScenarioContext context) =>
-        context.TryGetValue(out HttpResponseMessage result) ? result : default;
+    public static HttpResponseMessage? GetHttpResponse(this ScenarioContext context) =>
+        context.TryGetValue(out HttpResponseMessage? result) ? result : null;
 
     public static void SetHttpResponseBody(this ScenarioContext context, string body) =>
         context.Set(body, "HttpResponseBody");
 
-    public static string GetHttpResponseBody(this ScenarioContext context) =>
-        context.TryGetValue("HttpResponseBody", out string body) ? body : null;
+    public static string? GetHttpResponseBody(this ScenarioContext context) =>
+        context.TryGetValue("HttpResponseBody", out string? body) ? body : null;
 
     public static void SetHttpStatusCode(this ScenarioContext context, HttpStatusCode httpStatusCode) =>
         context.Set(httpStatusCode, "HttpStatusCode");

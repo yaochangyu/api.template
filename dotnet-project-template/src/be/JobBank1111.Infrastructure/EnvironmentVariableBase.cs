@@ -10,7 +10,7 @@ public record EnvironmentVariableBase<T>
     {
         this.KeyName = this.GetType().Name;
 
-        string rawValue;
+        string? rawValue;
         try
         {
             rawValue = Environment.GetEnvironmentVariable(this.KeyName);
@@ -25,7 +25,7 @@ public record EnvironmentVariableBase<T>
             throw new ArgumentNullException($"EnvironmentVariable({this.KeyName}) was required.");
         }
 
-        this.Value = converter(rawValue);
+        this.Value = converter(rawValue ?? string.Empty);
     }
 }
 

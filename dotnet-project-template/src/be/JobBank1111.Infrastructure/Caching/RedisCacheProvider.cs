@@ -9,10 +9,10 @@ public class RedisCacheProvider : ICacheProvider
     private readonly CacheProviderOptions _options;
 
     public RedisCacheProvider(IDistributedCache distributedCache,
-                              CacheProviderOptions options = null)
+                              CacheProviderOptions? options = null)
     {
         this._distributedCache = distributedCache;
-        this._options = options;
+        this._options = options ?? new CacheProviderOptions();
     }
 
     public async Task<T?> GetAsync<T>(string key, CancellationToken cancel = default)

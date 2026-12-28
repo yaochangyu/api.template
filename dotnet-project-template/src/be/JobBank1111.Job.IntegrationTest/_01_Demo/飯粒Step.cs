@@ -9,7 +9,8 @@ public class 飯粒Step : Steps
     [Given(@"已存在 Json 內容")]
     public void Given已存在Json內容(string json)
     {
-        var jsonNode = JsonNode.Parse(json);
+        var jsonNode = JsonNode.Parse(json)
+            ?? throw new InvalidOperationException("JSON 不可為 null");
         this.ScenarioContext.SetJsonNode(jsonNode);
     }
 

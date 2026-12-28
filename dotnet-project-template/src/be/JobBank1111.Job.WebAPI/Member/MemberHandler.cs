@@ -14,7 +14,7 @@ public class MemberHandler(
         var queryResult = await repository.QueryEmailAsync(request.Email, cancel);
         if (queryResult.IsFailure)
         {
-            return queryResult;
+            return Result.Failure<Member, Failure>(queryResult.Error);
         }
 
         var srcMember = queryResult.Value;
@@ -23,22 +23,22 @@ public class MemberHandler(
         var validateResult = ValidateEmail(srcMember);
         if (validateResult.IsFailure)
         {
-            return validateResult;
+            return Result.Failure<Member, Failure>(validateResult.Error);
         }
 
         return await repository.InsertAsync(request, cancel);
     }
 
     // 檢查是否有重複的 Email：資料庫查得到就是重複，比對規則以資料庫定序為準
-    private Result<Member, Failure> ValidateEmail(Member src)
+    private Result<Member?, Failure> ValidateEmail(Member? src)
     {
         if (src == null)
         {
-            return Result.Success<Member, Failure>(src);
+            return Result.Success<Member?, Failure>(null);
         }
 
         var traceContext = traceContextGetter.Get();
-        return Result.Failure<Member, Failure>(new Failure
+        return Result.Failure<Member?, Failure>(new Failure
         {
             Code = nameof(FailureCode.DuplicateEmail),
             Message = "Email 重複",

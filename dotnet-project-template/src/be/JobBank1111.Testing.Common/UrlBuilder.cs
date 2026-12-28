@@ -16,7 +16,7 @@ public class UrlBuilder
         var uri = new Uri(baseUrl + initialPath);
         var queryParams = Url.ParseQueryParams(uri.Query);
         this._queryParams = queryParams.ToDictionary(p => p.Name,
-                                                     p => p.Value.ToString());
+                                                     p => p.Value?.ToString() ?? string.Empty);
     }
 
     public void AddParameter(string key, string value)

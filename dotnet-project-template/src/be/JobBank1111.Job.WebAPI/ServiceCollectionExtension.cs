@@ -19,8 +19,8 @@ public static class ServiceCollectionExtension
     public static IServiceCollection AddContextAccessor(this IServiceCollection services)
     {
         services.AddSingleton<ContextAccessor<TraceContext>>();
-        services.AddSingleton<IContextGetter<TraceContext>>(p => p.GetService<ContextAccessor<TraceContext>>());
-        services.AddSingleton<IContextSetter<TraceContext>>(p => p.GetService<ContextAccessor<TraceContext>>());
+        services.AddSingleton<IContextGetter<TraceContext>>(p => p.GetRequiredService<ContextAccessor<TraceContext>>());
+        services.AddSingleton<IContextSetter<TraceContext>>(p => p.GetRequiredService<ContextAccessor<TraceContext>>());
         return services;
     }
 
@@ -29,7 +29,7 @@ public static class ServiceCollectionExtension
         services.AddDbContextFactory<MemberDbContext>((provider,
                                                        builder) =>
         {
-            var environment = provider.GetService<SYS_DATABASE_CONNECTION_STRING>();
+            var environment = provider.GetRequiredService<SYS_DATABASE_CONNECTION_STRING>();
             var connectionString = environment.Value;
             var isDevelopment = provider.GetService<IHostEnvironment>()?.IsDevelopment() == true;
 
@@ -106,9 +106,9 @@ public static class ServiceCollectionExtension
 
         services.AddSingleton<ICacheProviderFactory>(p =>
         {
-            var memoryCache = p.GetService<IMemoryCache>();
-            var distributedCache = p.GetService<IDistributedCache>();
-            var cacheProviderOptions = p.GetService<CacheProviderOptions>();
+            var memoryCache = p.GetRequiredService<IMemoryCache>();
+            var distributedCache = p.GetRequiredService<IDistributedCache>();
+            var cacheProviderOptions = p.GetRequiredService<CacheProviderOptions>();
             var factory = new CacheProviderFactory(memoryCache, distributedCache, cacheProviderOptions);
             return factory;
         });

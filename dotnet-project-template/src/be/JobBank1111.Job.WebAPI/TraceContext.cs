@@ -4,7 +4,7 @@
 
 public record TraceContext
 {
-    public string TraceId { get; init; }
+    public string TraceId { get; init; } = string.Empty;
 
-    public string UserId { get; init; }
+    public string UserId { get; init; } = string.Empty;
 }

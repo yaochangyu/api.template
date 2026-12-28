@@ -2,6 +2,6 @@
 
 public class PutNewEndPointRequest
 {
-    public HttpRequest HttpRequest { get; set; }
-    public HttpResponse HttpResponse { get; set; }
+    public HttpRequest HttpRequest { get; set; } = new();
+    public HttpResponse HttpResponse { get; set; } = new();
 }

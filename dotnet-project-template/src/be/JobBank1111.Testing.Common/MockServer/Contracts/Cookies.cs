@@ -2,5 +2,5 @@
 
 public class Cookies
 {
-    public string Session { get; set; }
+    public string Session { get; set; } = string.Empty;
 }

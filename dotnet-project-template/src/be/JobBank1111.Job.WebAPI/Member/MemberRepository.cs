@@ -113,7 +113,7 @@ public class MemberRepository(
         exception.InnerException is SqlException { Number: 2601 or 2627 } sqlException
         && sqlException.Message.Contains($"'{EmailUniqueIndexName}'");
 
-    public async Task<Result<Member, Failure>> QueryEmailAsync(string email,
+    public async Task<Result<Member?, Failure>> QueryEmailAsync(string email,
         CancellationToken cancel = default)
     {
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancel);
@@ -124,7 +124,7 @@ public class MemberRepository(
                 Id = p.Id,
                 Name = p.Name,
                 Age = p.Age,
-                Email = p.Email,
+                Email = p.Email ?? string.Empty,
                 CreatedAt = p.CreatedAt,
                 CreatedBy = p.CreatedBy,
                 ChangedAt = p.ChangedAt,
@@ -134,7 +134,7 @@ public class MemberRepository(
         var result = await query.TagWith($"{nameof(MemberRepository)}.{nameof(this.QueryEmailAsync)}")
             .AsNoTracking()
             .FirstOrDefaultAsync(cancel);
-        return Result.Success<Member, Failure>(result);
+        return Result.Success<Member?, Failure>(result);
     }
 
     public async Task<Result<PaginatedList<GetMemberResponse>, Failure>>
@@ -144,22 +144,25 @@ public class MemberRepository(
         // 版本須在查資料庫之前取得：查詢期間若有人新增，舊資料只會寫進舊版本的鍵
         var version = await cache.GetStringAsync(PagesVersionKey, cancel) ?? "0";
         var key = $"{nameof(CacheKeys.MemberData)}:{version}:{pageIndex}:{pageSize}";
-        string cachedData = null;
+        string? cachedData = null;
         if (noCache == false) // 如果有快取，就從快取撈資料
         {
             cachedData = await cache.GetStringAsync(key, cancel);
             if (cachedData != null)
             {
-                result = JsonSerializer.Deserialize<PaginatedList<GetMemberResponse>>(
+                var deserialized = JsonSerializer.Deserialize<PaginatedList<GetMemberResponse>>(
                     cachedData, jsonSerializerOptions);
-                return Result.Success<PaginatedList<GetMemberResponse>, Failure>(result);
+                if (deserialized != null)
+                {
+                    return Result.Success<PaginatedList<GetMemberResponse>, Failure>(deserialized);
+                }
             }
         }
 
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancel);
 
         var selector = dbContext.Members
-            .Select(p => new GetMemberResponse { Id = p.Id, Name = p.Name, Age = p.Age, Email = p.Email })
+            .Select(p => new GetMemberResponse { Id = p.Id, Name = p.Name, Age = p.Age, Email = p.Email ?? string.Empty })
             .AsNoTracking();
 
         var totalCount = await selector.CountAsync(cancel);
@@ -199,7 +202,7 @@ public class MemberRepository(
                 Id = p.Id,
                 Name = p.Name,
                 Age = p.Age,
-                Email = p.Email,
+                Email = p.Email ?? string.Empty,
                 SequenceId = p.SequenceId
             });
         var results = await selector
