@@ -135,20 +135,16 @@ case_add_warning() {
 case_break_unit() {
     step "故意弄壞單元測試 -> unit 應失敗"
     reset_work_dir
-    local test_file
-    test_file="$(find "${WORK_DIR}/dotnet-project-template/src/be/JobBank1111.Job.Test" -maxdepth 2 -name '*Test.cs' | head -n 1)"
-    [[ -n "${test_file}" ]] || { echo "[FAIL] 找不到單元測試檔案" >&2; return 1; }
-    cat >>"${test_file}" <<'EOF'
+    local test_file="${WORK_DIR}/dotnet-project-template/src/be/JobBank1111.Job.Test/IntentionalFailureTest.cs"
+    cat >"${test_file}" <<'EOF'
+namespace JobBank1111.Job.Test.VerifyChecks;
 
-namespace JobBank1111.Job.Test.VerifyChecks
+public class IntentionalFailureTest
 {
-    public class IntentionalFailureTest
+    [Xunit.Fact]
+    public void Should_Fail_For_Verify_Checks()
     {
-        [Xunit.Fact]
-        public void Should_Fail_For_Verify_Checks()
-        {
-            Xunit.Assert.True(false, "verify-checks-intentional-unit-failure");
-        }
+        Xunit.Assert.True(false, "verify-checks-intentional-unit-failure");
     }
 }
 EOF
@@ -348,18 +344,16 @@ case_integration() {
     reset_work_dir
     assert_check_passes "integration" "Passed!.*Total:"
 
-    local test_file="${WORK_DIR}/dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/ControllerDiContractTest.cs"
-    cat >>"${test_file}" <<'EOF'
+    local test_file="${WORK_DIR}/dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/IntentionalIntegrationFailureTest.cs"
+    cat >"${test_file}" <<'EOF'
+namespace JobBank1111.Job.WebAPI.IntegrationTest.VerifyChecks;
 
-namespace JobBank1111.Job.WebAPI.IntegrationTest.VerifyChecks
+public class IntentionalIntegrationFailureTest
 {
-    public class IntentionalIntegrationFailureTest
+    [Xunit.Fact]
+    public void Should_Fail_For_Verify_Checks()
     {
-        [Xunit.Fact]
-        public void Should_Fail_For_Verify_Checks()
-        {
-            Xunit.Assert.True(false, "verify-checks-intentional-integration-failure");
-        }
+        Xunit.Assert.True(false, "verify-checks-intentional-integration-failure");
     }
 }
 EOF
