@@ -5,8 +5,7 @@ namespace JobBank1111.Job.WebAPI.Member;
 
 public class MemberHandler(
     MemberRepository repository,
-    IContextGetter<TraceContext?> traceContextGetter,
-    ILogger<MemberHandler> logger)
+    IContextGetter<TraceContext?> traceContextGetter)
 {
     public async Task<Result<Member, Failure>>
         InsertAsync(InsertMemberRequest request,

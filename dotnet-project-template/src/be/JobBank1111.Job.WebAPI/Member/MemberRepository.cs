@@ -8,6 +8,7 @@ using JobBank1111.Job.DB;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
+using StackExchange.Redis;
 
 namespace JobBank1111.Job.WebAPI.Member;
 
@@ -22,6 +23,10 @@ public class MemberRepository(
 {
     // Email 唯一索引（或唯一條件約束）的約定名稱，資料庫須以此名稱建立
     private const string EmailUniqueIndexName = "UX_Member_Email";
+
+    // 分頁快取鍵帶版本，新增會員時換版本，讓所有分頁一次失效
+    private const string PagesVersionKey = $"{nameof(CacheKeys.MemberData)}:version";
+    private static readonly TimeSpan PagesTtl = TimeSpan.FromMinutes(5); //最好從組態設定讀取
 
     public async Task<Result<int, Failure>> InsertAsync(InsertMemberRequest request,
         CancellationToken cancel = default)
@@ -45,6 +50,7 @@ public class MemberRepository(
             };
             var entityEntry = dbContext.Members.Add(toDb);
             var affectedRows = await dbContext.SaveChangesAsync(cancel);
+            await InvalidatePagesAsync();
             return Result.Success<int, Failure>(affectedRows);
         }
         catch (DbUpdateConcurrencyException ex)
@@ -73,8 +79,27 @@ public class MemberRepository(
         }
     }
 
+    private async Task InvalidatePagesAsync()
+    {
+        try
+        {
+            // 版本的有效時間要比分頁長：版本過期退回 "0" 時，舊的 "0" 分頁必定已過期
+            await cache.SetStringAsync(PagesVersionKey, Guid.NewGuid().ToString("N"),
+                new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = PagesTtl * 2 },
+                CancellationToken.None);
+        }
+        // 資料已寫入，失效失敗不可回報新增失敗；最壞情況是分頁舊到 PagesTtl 為止
+        catch (Exception ex) when (ex is RedisException or RedisTimeoutException)
+        {
+            logger.LogWarning("分頁快取失效失敗 {ExceptionType} {TraceId}",
+                ex.GetType().Name, contextGetter.Get()?.TraceId);
+        }
+    }
+
     // 2601：唯一索引、2627：唯一條件約束或主鍵。訊息中帶單引號的名稱才是違反的索引，
     // 重複的鍵值也會出現在訊息裡，所以不可只比對名稱字樣
+    // 依賴訊息以直式單引號標示名稱，英文與繁體中文登入成立；
+    // 其他語言請在連線字串指定 Current Language=us_english
     private static bool IsEmailUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 } sqlException
         && sqlException.Message.Contains($"'{EmailUniqueIndexName}'");
@@ -107,7 +132,9 @@ public class MemberRepository(
         GetMemberOffsetAsync(int pageIndex, int pageSize, bool noCache = false, CancellationToken cancel = default)
     {
         PaginatedList<GetMemberResponse> result;
-        var key = $"{nameof(CacheKeys.MemberData)}:{pageIndex}:{pageSize}";
+        // 版本須在查資料庫之前取得：查詢期間若有人新增，舊資料只會寫進舊版本的鍵
+        var version = await cache.GetStringAsync(PagesVersionKey, cancel) ?? "0";
+        var key = $"{nameof(CacheKeys.MemberData)}:{version}:{pageIndex}:{pageSize}";
         string cachedData = null;
         if (noCache == false) // 如果有快取，就從快取撈資料
         {
@@ -138,7 +165,7 @@ public class MemberRepository(
         await cache.SetStringAsync(key, cachedData,
             new DistributedCacheEntryOptions
             {
-                AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5) //最好從組態設定讀取
+                AbsoluteExpirationRelativeToNow = PagesTtl
             }, cancel);
 
         return Result.Success<PaginatedList<GetMemberResponse>, Failure>(result);
@@ -201,7 +228,7 @@ public class MemberRepository(
             var after = results.LastOrDefault();
             if (after != null)
             {
-                nextPageToken = EncodePageToken(after.Id, after.SequenceId);
+                nextPageToken = EncodePageToken(after.SequenceId);
             }
         }
 
@@ -209,15 +236,10 @@ public class MemberRepository(
         return Result.Success<CursorPaginatedList<GetMemberResponse>, Failure>(result);
     }
 
-    // 將 Id 和 SequenceId 轉換為下一頁的令牌
-    private static string EncodePageToken(string? lastId, long? lastSequenceId)
+    // 將 SequenceId 轉換為下一頁的令牌
+    private static string EncodePageToken(long? lastSequenceId)
     {
-        if (lastId == null || lastSequenceId == null)
-        {
-            return null;
-        }
-
-        var json = JsonSerializer.Serialize(new { lastId, lastSequenceId });
+        var json = JsonSerializer.Serialize(new { lastSequenceId });
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
     }
 
@@ -235,10 +257,12 @@ public class MemberRepository(
             var json = Encoding.UTF8.GetString(Convert.FromBase64String(nextToken));
             return JsonNode.Parse(json) is JsonObject jsonObject
                    && jsonObject["lastSequenceId"] is JsonValue value
-                   && value.TryGetValue(out lastSequenceId);
+                   && value.TryGetValue(out lastSequenceId)
+                   && lastSequenceId > 0;
         }
-        // ArgumentException：JSON 物件有重複的屬性名稱
-        catch (Exception ex) when (ex is FormatException or JsonException or ArgumentException)
+        // ArgumentException：重複的屬性名稱；InvalidOperationException：屬性名稱含不成對的代理字元
+        catch (Exception ex) when (ex is FormatException or JsonException or ArgumentException
+                                       or InvalidOperationException)
         {
             return false;
         }
