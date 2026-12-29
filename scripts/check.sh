@@ -90,19 +90,20 @@ PY
 check_stale_redis_features() {
     local project="JobBank1111.Job.IntegrationTest" tmp redis items rc=0
     tmp="$(mktemp -d)"
-    mkdir "${tmp}/${project}"
+    # 假檔放子資料夾：真正的產生檔都在子資料夾，只排除專案根目錄的寫法必須被擋下
+    mkdir -p "${tmp}/${project}/Sub"
     cp "${BE_DIR}/Directory.Build.props" "${tmp}/"
     cp "${INTEGRATION_CSPROJ}" "${tmp}/${project}/"
-    touch "${tmp}/${project}/Keep.feature.cs" "${tmp}/${project}/Stale.Redis.feature.cs"
+    touch "${tmp}/${project}/Sub/Keep.feature.cs" "${tmp}/${project}/Sub/Stale.Redis.feature.cs"
     for redis in true false; do
         if ! items="$(dotnet msbuild "${tmp}/${project}/${project}.csproj" -getItem:Compile "-p:TemplateRedis=${redis}")" \
-            || [[ "${items}" != *'"Keep.feature.cs"'* ]]; then
+            || [[ "${items}" != *'/Keep.feature.cs"'* ]]; then
             echo "[FAIL] 無法取得 TemplateRedis=${redis} 的編譯清單" >&2
             rc=1
-        elif [[ "${redis}" == "true" && "${items}" != *'"Stale.Redis.feature.cs"'* ]]; then
+        elif [[ "${redis}" == "true" && "${items}" != *'/Stale.Redis.feature.cs"'* ]]; then
             echo "[FAIL] TemplateRedis=true 漏編 *.Redis.feature.cs" >&2
             rc=1
-        elif [[ "${redis}" == "false" && "${items}" == *'"Stale.Redis.feature.cs"'* ]]; then
+        elif [[ "${redis}" == "false" && "${items}" == *'/Stale.Redis.feature.cs"'* ]]; then
             echo "[FAIL] TemplateRedis=false 仍會編譯殘留的 *.Redis.feature.cs" >&2
             rc=1
         fi

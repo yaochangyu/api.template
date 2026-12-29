@@ -173,6 +173,26 @@ case_break_link() {
     assert_check_fails "links" "README\.md:[0-9]+.*non-existent-anchor-for-verify-checks"
 }
 
+case_stale_redis() {
+    step "TemplateRedis=false 不可編譯殘留的 *.Redis.feature.cs：正確寫法通過，沒排除或只排除根目錄皆應失敗"
+    reset_work_dir
+    local csproj="${WORK_DIR}/dotnet-project-template/src/be/JobBank1111.Job.IntegrationTest/JobBank1111.Job.IntegrationTest.csproj"
+    local fix='<Compile Remove="**\*.Redis.feature.cs" />'
+    grep -qF "${fix}" "${csproj}" || { echo "[FAIL] csproj 找不到排除寫法 ${fix}" >&2; return 1; }
+    assert_check_passes "build" "\[PASS\] build"
+
+    local broken
+    for broken in '' '<Compile Remove="*.Redis.feature.cs" />'; do
+        reset_work_dir
+        python3 -c '
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+p.write_bytes(p.read_bytes().replace(sys.argv[2].encode(), sys.argv[3].encode()))
+' "${csproj}" "${fix}" "${broken}"
+        assert_check_fails "build" "TemplateRedis=false 仍會編譯殘留"
+    done
+}
+
 case_uncentralized_pkg() {
     step "故意在 csproj / props / targets 加入 Version/VersionOverride 或停用 CPM -> build 皆應失敗"
     local csproj="${WORK_DIR}/dotnet-project-template/src/be/JobBank1111.Job.Test/JobBank1111.Job.Test.csproj"
@@ -587,6 +607,7 @@ case "${MODE}" in
         run_timed_case "add-warning" case_add_warning
         run_timed_case "break-unit" case_break_unit
         run_timed_case "break-link" case_break_link
+        run_timed_case "stale-redis" case_stale_redis
         run_timed_case "uncentralized-pkg" case_uncentralized_pkg
         run_timed_case "vuln-mock" case_vuln_mock
         run_timed_case "unknown-target" case_unknown_target
@@ -606,6 +627,7 @@ case "${MODE}" in
         run_timed_case "add-warning" case_add_warning
         run_timed_case "break-unit" case_break_unit
         run_timed_case "break-link" case_break_link
+        run_timed_case "stale-redis" case_stale_redis
         run_timed_case "uncentralized-pkg" case_uncentralized_pkg
         run_timed_case "vuln-mock" case_vuln_mock
         run_timed_case "unknown-target" case_unknown_target
@@ -617,6 +639,7 @@ case "${MODE}" in
         run_timed_case "interrupt-cleanup" case_interrupt_cleanup
         ;;
     check-scripts) run_timed_case "check-scripts" case_check_scripts ;;
+    stale-redis) run_timed_case "stale-redis" case_stale_redis ;;
     clean-fast) run_timed_case "clean-fast" case_clean_fast ;;
     break-build) run_timed_case "break-build" case_break_build ;;
     add-warning) run_timed_case "add-warning" case_add_warning ;;

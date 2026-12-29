@@ -48,6 +48,8 @@
     <ItemGroup Condition="'$(TemplateRedis)' == 'false'">
       <ReqnrollFeatureFiles Remove="**\*.Redis.feature" />
       <None Remove="**\*.Redis.feature" />
+      <!-- 先前以 Redis 組合建置留下的產生檔仍在目錄內，會被 SDK 自動納入編譯 -->
+      <Compile Remove="**\*.Redis.feature.cs" />
     </ItemGroup>
 
     <!--#endif-->
