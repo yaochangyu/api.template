@@ -180,12 +180,19 @@ namespace JobBank1111.Job.WebAPI.Contract
     {
 
         [System.Text.Json.Serialization.JsonPropertyName("email")]
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(50, MinimumLength = 1)]
+        [System.ComponentModel.DataAnnotations.RegularExpression(@"^[\x21-\x3F\x41-\x7E]+@[\x21-\x3F\x41-\x7E]+$")]
         public string Email { get; set; }
 
         [System.Text.Json.Serialization.JsonPropertyName("name")]
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(20, MinimumLength = 1)]
+        [System.ComponentModel.DataAnnotations.RegularExpression(@"^[^\x00]+$")]
         public string Name { get; set; }
 
         [System.Text.Json.Serialization.JsonPropertyName("age")]
+        [System.ComponentModel.DataAnnotations.Range(1, 150)]
         public int Age { get; set; }
 
     }

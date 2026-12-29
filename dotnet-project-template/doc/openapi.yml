@@ -206,16 +206,24 @@ components:
       additionalProperties: false
     InsertMemberRequest:
       type: object
+      required: [email, name, age]
       properties:
         email:
           type: string
-          nullable: true
+          format: email
+          minLength: 1
+          maxLength: 50
+          pattern: '^[\x21-\x3F\x41-\x7E]+@[\x21-\x3F\x41-\x7E]+$'
         name:
           type: string
-          nullable: true
+          minLength: 1
+          maxLength: 20
+          pattern: '^[^\x00]+$'
         age:
           type: integer
           format: int32
+          minimum: 1
+          maximum: 150
       additionalProperties: false
 
     InsertMemberResponse:

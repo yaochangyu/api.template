@@ -195,12 +195,19 @@ namespace JobBank1111.Job.Contract
     {
 
         [JsonPropertyName("email")]
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(50, MinimumLength = 1)]
+        [System.ComponentModel.DataAnnotations.RegularExpression(@"^[\x21-\x3F\x41-\x7E]+@[\x21-\x3F\x41-\x7E]+$")]
         public string Email { get; set; }
 
         [JsonPropertyName("name")]
+        [System.ComponentModel.DataAnnotations.Required]
+        [System.ComponentModel.DataAnnotations.StringLength(20, MinimumLength = 1)]
+        [System.ComponentModel.DataAnnotations.RegularExpression(@"^[^\x00]+$")]
         public string Name { get; set; }
 
         [JsonPropertyName("age")]
+        [System.ComponentModel.DataAnnotations.Range(1, 150)]
         public int Age { get; set; }
 
     }
