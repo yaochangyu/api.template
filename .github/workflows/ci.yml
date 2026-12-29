@@ -22,6 +22,7 @@ jobs:
         with:
           python-version: "3.12"
       - run: ./scripts/check.sh links
+      - run: ./scripts/verify-checks.sh check-scripts
 
   build:
     name: Build (-warnaserror & CPM)

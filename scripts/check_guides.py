@@ -44,7 +44,9 @@ REPO_ONLY = re.compile(
     r"|/security-(?!review\b)[a-z*]|\bsecurity-(?:check|deep-review|fast-scan)|webapi-real-testing"
     r"|(?:feature-development|architecture-review|testing-strategy|project-setup)-agent"
     r"|development-rules|decision-framework"
-    r"|(?<![\w.~-])/home/[\w.-]+|[A-Za-z]:[\\/]+Users[\\/]"
+    r"|/project-init(?![\w-])"
+    r"|(?i:(?:feature[ -]development|architecture[ -]review|testing[ -]strategy|project[ -]setup) agent)"
+    r"|(?<![\w.~-])/(?:home|Users)/[\w.-]+|[A-Za-z]:[\\/]+Users[\\/]"
 )
 # 產出檢查既有的殘留掃描之外，指南特有的「不成立說明」
 NOT_TRUE = {

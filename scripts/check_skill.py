@@ -18,13 +18,18 @@ OUTSIDE = re.compile(
     r"|(?<![~\w/\\])\.claude/(?!skills(?:/(?![\w.<{$*-])|(?![\w/-])))"
     r"|(?<![/\\])dotnet-project-template"
 )
+# git 與子指令之間的選項，例如 -C "$DIR"
+GIT = r"""(?<![\w-])git[ \t]+(?:-[Cc][ \t]+(?:"[^"`]*"|'[^'`]*'|[^\s`]+)[ \t]+)*"""
 # 會覆蓋或刪掉使用者資料的指令（含舊做法：clone 整個 repo 後刪 .git）
 DESTRUCTIVE = re.compile(
     r"dotnet\s+new\s+api-template\b[^\n`（。，；]*?(?<![\w-])--force\b"
     r"|(?<![\w-])rm[ \t]+(?:-\S+[ \t]+)*?(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)(?:[ \t]+-\S+)*[ \t]+(?=[^\s`-])[^\s`]+"
     r"|(?i:Remove-Item)\b[^\n`]*?(?:(?i:-Recurse)|\.git\b)"
-    r"|git\s+clone\b[^\n`]*?[ \t]\.(?=[ \t]*(?:$|`|&&|;|\||#))"
-    r"|git\s+clean\b[^\n`]*?[ \t](?:-[A-Za-z]*f[A-Za-z]*|--force)(?![\w-])"
+    rf"|{GIT}clone\b[^\n`]*?[ \t]\./?(?=[ \t]*(?:$|`|&&|;|\||#))"
+    rf"|{GIT}clean\b[^\n`]*?[ \t](?:-[A-Za-z]*f[A-Za-z]*|--force)(?![\w-])"
+    rf"|{GIT}reset\b[^\n`]*?[ \t]--hard(?![\w-])"
+    r"|docker[ \t-]compose\b[^\n`;|&]*?[ \t]down\b[^\n`;|&]*?[ \t](?:-v|--volumes)(?![\w-])"
+    r"|(?<![\w-])find[ \t][^\n`;|&]*?[ \t]-delete(?![\w-])"
 )
 QUOTED = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')(?:[ \t]+#.*)?""")
 

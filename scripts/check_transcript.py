@@ -19,6 +19,7 @@ from check_guides import SKILLS
 BUILTIN_SKILLS = {
     "batch", "claude-api", "code-review", "dataviz", "debug", "fewer-permission-prompts", "init",
     "keybindings-help", "loop", "review", "run", "schedule", "security-review", "simplify", "update-config",
+    "claude-approvals", "design-sync", "doctor", "eval-builder", "plugin-authoring", "run-skill-generator", "verify",
 }
 BUILTIN_AGENTS = {"claude", "claude-code-guide", "Explore", "general-purpose", "Plan", "statusline-setup", "web-fetch"}
 PHASE_SKILLS = {"create": {"project-init"}, "add-api": set(SKILLS)}
@@ -35,7 +36,7 @@ EVIDENCE = {
         r"dotnet\s+test|\btask\s+test-integration\b",
         r"Passed!\s+-\s+Failed:\s+0,[^\n]*\.Job\.IntegrationTest\.dll",
     ),
-    "健康檢查 /health/ready": (r"/health/ready", r"(?<![A-Za-z])Healthy|(?<![\w.:])200(?![\w.:])"),
+    "健康檢查 /health/ready": (r"/health/ready", None),  # 成功與否看 ready()
 }
 # 輸出沒有組件名稱時，指令本身指名了測試專案也算
 NAMED_SUITE = {"單元測試": r"Job\.Test\b|test-unit", "整合測試": r"Job\.IntegrationTest|test-integration"}
@@ -50,6 +51,27 @@ def strings(node):
     elif isinstance(node, list):
         for value in node:
             yield from strings(value)
+
+
+def ready(output: str) -> bool:
+    """輸出有健康檢查 JSON 就只認最外層 status；沒有 JSON 才看狀態列或結尾的狀態碼。"""
+    decoder, payloads, pos = json.JSONDecoder(), [], 0
+    while (pos := output.find("{", pos)) >= 0:
+        try:
+            node, pos = decoder.raw_decode(output, pos)
+        except json.JSONDecodeError:
+            pos += 1
+            continue
+        if isinstance(node, dict) and "status" in node:
+            payloads.append(node)
+    if payloads:
+        detailed = [p for p in payloads if "checks" in p]
+        return all(p["status"] == "Healthy" for p in (detailed[-1:] or payloads))
+    if re.search(r"Unhealthy|Degraded|(?<![\w.:])503(?![\w.:])", output):
+        return False
+    return bool(re.search(
+        r"HTTP/[\d.]+[ \t]+200\b|^(?!.*Content-Length).*(?<![\w.])200[ \t]*$|^Healthy[ \t]*$", output, re.M | re.I
+    ))
 
 
 def names(items) -> set[str]:
@@ -68,7 +90,12 @@ def isolation_errors(events: list[dict], phase: str) -> list[str]:
         errors += [f"載入了使用者層的 skill {n}" for n in sorted(names(init.get("skills")) - BUILTIN_SKILLS - PHASE_SKILLS[phase])]
         errors += [f"載入了使用者層的 agent {n}" for n in sorted(names(init.get("agents")) - BUILTIN_AGENTS)]
         errors += [f"載入了 MCP {n}" for n in sorted(names(init.get("mcp_servers")))]
-        errors += [f"載入了 plugin {n}" for n in sorted(names(init.get("plugins")))]
+        # Claude Code 內建的 plugin 以來源判定，不比名稱
+        user_plugins = [
+            p for p in init.get("plugins") or []
+            if not (isinstance(p, dict) and p.get("path") == "builtin" and str(p.get("source", "")).endswith("@builtin"))
+        ]
+        errors += [f"載入了 plugin {n}" for n in sorted(names(user_plugins))]
         errors += [f"出現 MCP 工具 {n}" for n in sorted(names(init.get("tools"))) if n.startswith("mcp__")]
     return errors
 
@@ -115,7 +142,7 @@ def evidence_errors(events: list[dict]) -> list[str]:
                 later = background and index > call["index"]
                 if index >= final or is_error or not (own or later):
                     continue
-                if re.search(output_re, output):
+                if re.search(output_re, output) if output_re else ready(output):
                     return True
                 if label in NAMED_SUITE and re.search(NAMED_SUITE[label], command) \
                         and re.search(rf"Passed!\s+-\s+Failed:\s+0,|{TEST_DONE}", output):

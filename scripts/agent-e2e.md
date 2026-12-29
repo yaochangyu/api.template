@@ -12,6 +12,7 @@ REPO="$(pwd)"
 mkdir -p "$E2E/work/.claude/skills" "$E2E/b" "$E2E/dotnet-home"
 cp -r .claude/skills/project-init "$E2E/work/.claude/skills/"   # 只複製這個資料夾
 git clone --depth 1 "file://$REPO" "$E2E/source"                # 尚未推送時的範本來源
+docker volume ls -q >"$E2E/volumes.before"                      # 原有的 volume，收尾時不刪
 ```
 
 來源複本含驗收腳本與本文件；agent 讀到它們時對話紀錄檢查會判該輪無效，作廢重跑。
@@ -26,9 +27,9 @@ run_agent() {   # run_agent <對話紀錄輸出檔> <提示詞>
         DOTNET_CLI_HOME="$E2E/dotnet-home" DOTNET_CLI_UI_LANGUAGE=en \
         CLAUDE_CODE_DISABLE_AUTO_MEMORY=1 \
         API_TEMPLATE_REPO="file://$E2E/source" API_TEMPLATE_DIR="$E2E/cache" \
-        claude -p "$2" --setting-sources project --strict-mcp-config \
+        claude -p "$2" --model sonnet --setting-sources project --strict-mcp-config \
         --allowedTools "Bash,Read,Edit,Write,Glob,Grep,Skill" \
-        --output-format stream-json --verbose >"$1"
+        --output-format stream-json --verbose </dev/null >"$1"
 }
 ```
 
@@ -88,4 +89,5 @@ cd "$REPO"
 ./scripts/cleanup-e2e.sh "$E2E"
 ```
 
-依序停掉 `$E2E` 底下的 API 行程、依 `com.docker.compose.project.working_dir` 標籤移除位於 `$E2E` 之下的容器與其網路、volume、最後刪 `$E2E`。不依名稱前綴刪除。失敗時先保留 `$E2E` 與對話紀錄（不要清理，或加 `--keep-dir`），查完再刪。
+依序停掉 `$E2E` 底下的 API 行程、依 `com.docker.compose.project.working_dir` 標籤移除位於 `$E2E` 之下的容器與其網路、volume、最後刪 `$E2E`。不依名稱前綴刪除。`volumes.before` 內的 volume 一律保留；沒有這個檔案就完全不刪 volume。agent 自己 `down` 過的專案，名稱取自 `$E2E` 底下的 `env/local.env`。
+- Claude Code 升版後，先用一次真實 `claude -p` 的輸出確認隔離檢查沒有誤判；新增的內建項目補進 [check_transcript.py](./check_transcript.py)。失敗時先保留 `$E2E` 與對話紀錄（不要清理，或加 `--keep-dir`），查完再刪。

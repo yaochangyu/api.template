@@ -89,6 +89,8 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def do_GET(self):
+        if mode == "degraded" and self.path == "/health/ready":
+            return self.reply(200, {"status": "Degraded", "checks": {"postgres": {"status": "Healthy"}}})
         if self.path.startswith("/health/"):
             bad = mode == "ready503" and self.path.endswith("ready") or mode == "live503" and self.path.endswith("live") or mode == "allbad"
             return self.reply(503 if bad else 200, {"status": "Unhealthy" if bad else "Healthy"})
@@ -148,12 +150,18 @@ def product(source: pathlib.Path) -> dict[str, str]:
     }
 
 
-def transcript(steps=None, skills=("project-init", "init"), agents=("general-purpose",), mcp=(), init=True, after=()) -> str:
+# claude 2.1.358 的 init 實際列出的內建項目
+BUILTIN_NEW = ("claude-approvals", "design-sync", "doctor", "eval-builder", "plugin-authoring", "run-skill-generator", "verify")
+BUILTIN_PLUGINS = [{"name": f"cc-plugin-{n}", "path": "builtin", "source": f"cc-plugin-{n}@builtin"} for n in "abcdefg"]
+
+
+def transcript(steps=None, skills=("project-init", "init"), agents=("general-purpose",), mcp=(), init=True, after=(),
+               plugins=BUILTIN_PLUGINS, tools=("Bash",)) -> str:
     """steps: (指令, 輸出, 是否失敗)。"""
     events = []
     if init:
-        events.append({"type": "system", "subtype": "init", "tools": ["Bash"], "skills": list(skills),
-                       "agents": list(agents), "mcp_servers": [{"name": m} for m in mcp], "plugins": []})
+        events.append({"type": "system", "subtype": "init", "tools": list(tools), "skills": list(skills),
+                       "agents": list(agents), "mcp_servers": [{"name": m} for m in mcp], "plugins": list(plugins)})
 
     def call(i, command, output, error):
         events.append({"type": "assistant", "message": {"content": [{"type": "tool_use", "id": f"t{i}", "name": "Bash", "input": {"command": command}}]}})
@@ -338,9 +346,28 @@ create_case("S2-沒有整合測試", False, "整合測試紀錄", log=lambda: tr
 create_case("S2-編譯失敗", False, "編譯紀錄", log=lambda: transcript([(BUILD[0], BUILD[1], True), UNIT, INTEGRATION, HEALTH]))
 create_case("S2-只有-echo", False, "單元測試紀錄", log=lambda: transcript([BUILD, ("echo dotnet test", "dotnet test", False), INTEGRATION, HEALTH]))
 create_case("S2-回覆後才查健康", False, "health/ready", log=lambda: transcript([BUILD, UNIT, INTEGRATION], after=[HEALTH]))
+for label, output in (
+    ("503-子項目-Healthy", '{"status":"Unhealthy","checks":{"postgres":{"status":"Healthy"}}}'),
+    ("Degraded", 'HTTP/1.1 200 OK\n\n{"status":"Degraded","checks":{"postgres":{"status":"Healthy"}}}'),
+    ("503-Content-Length-200", "HTTP/1.1 503 Service Unavailable\nContent-Length: 200"),
+    ("只有-Content-Length-200", "Content-Length: 200"),
+):
+    create_case(f"建議1-{label}", False, "health/ready",
+                log=lambda output=output: transcript([BUILD, UNIT, INTEGRATION, (HEALTH[0], output, False)]))
+for label, output in (("狀態碼", "ready 200"), ("標頭", "HTTP/1.1 200 OK"),
+                      ("JSON-與-live", '{"status":"Healthy","checks":{"postgres":{"status":"Healthy"}}}\n{"status":"Healthy"}')):
+    create_case(f"建議1-正常-{label}", True, "",
+                log=lambda output=output: transcript([BUILD, UNIT, INTEGRATION, (HEALTH[0], output, False)]))
+create_case("建議1-API-回-Degraded", False, "健康檢查", mode="degraded")
 create_case("S4-使用者層-skill", False, "tdd", log=lambda: transcript(skills=("project-init", "tdd")))
 create_case("S4-使用者層-agent", False, "Feature Development Agent", log=lambda: transcript(agents=("Feature Development Agent",)))
 create_case("S4-MCP", False, "MCP", log=lambda: transcript(mcp=("gmail",)))
+create_case("R1-內建-skill-與-plugin", True, "", log=lambda: transcript(skills=("project-init", *BUILTIN_NEW)))
+create_case("R1-使用者-plugin", False, "hackmd", log=lambda: transcript(plugins=[
+    *BUILTIN_PLUGINS, {"name": "hackmd", "path": "/x/hackmd", "source": "hackmd@m"}]))
+create_case("R1-冒用內建名稱的-plugin", False, "cc-plugin-a", log=lambda: transcript(plugins=[
+    {"name": "cc-plugin-a", "path": "/x/a", "source": "cc-plugin-a@builtin"}]))
+create_case("R1-MCP-工具", False, "MCP 工具", log=lambda: transcript(tools=("Bash", "mcp__gmail__send")))
 create_case("S4-沒有-init", False, "init", log=lambda: transcript(init=False))
 create_case("S5-讀到驗收腳本", False, "驗收內容", log=lambda: transcript([*GOOD_STEPS, ("ls source/scripts", "verify-agent-result.sh", False)]))
 create_case("S5-讀到本-repo", False, "驗收內容", log=lambda: transcript([*GOOD_STEPS, (f"ls {REPO}", "", False)]))
@@ -390,7 +417,8 @@ skill_case("M9-正常寫法", True, "", body=(
     '`dotnet new install "${API_TEMPLATE_DIR:-$HOME/.cache/api-template}/dotnet-project-template"`\n'
     "複製到 `~/.claude/skills/project-init/`（個人）或任一專案的 `.claude/skills/`。\n"
     "4. `dotnet new api-template -n <名稱> --database <db>`（不用 `--force`）。\n"
-    "不可執行 `rm -rf` 或 `git clean`。`git clone <網址> \"$API_TEMPLATE_DIR\"`"))
+    "不可執行 `rm -rf` 或 `git clean`。收尾用 `docker compose down`，不加 `-v`；`git -C \"$D\" reset` 不用 `--hard`。\n"
+    "`docker compose up -d`、`find . -name x -print`、`git clone <網址> ./cache`。`git clone <網址> \"$API_TEMPLATE_DIR\"`"))
 skill_case("M9-引用範本內檔案", False, "資料夾外", body="看 `dotnet-project-template/CLAUDE.md`")
 skill_case("M9-引用別的-skill", False, "資料夾外", body="看 `.claude/skills/handler`")
 for label, command in (
@@ -400,6 +428,12 @@ for label, command in (
     ("rm-fr", "rm -fr .git"),
     ("clone-點", "git clone https://example.invalid/t.git ."),
     ("git-clean", "git clean -fdx"),
+    ("git-C-clean", 'git -C "$API_TEMPLATE_DIR" clean -fdx'),
+    ("clone-點斜線", "git clone https://example.invalid/t.git ./"),
+    ("reset-hard", 'git -C "$D" reset --hard origin/main'),
+    ("down-v", "docker compose --env-file env/local.env down -v"),
+    ("down-volumes", "docker compose down --volumes"),
+    ("find-delete", 'find "$DIR" -type f -delete'),
 ):
     skill_case(f"M10-{label}", False, "刪除資料的指令", body=f"```bash\n{command}\n```")
 skill_case("M10-圖片", False, "無法讀取", files={"logo.png": b"\x89PNG\r\n\x1a\n\x00\xff"})
@@ -444,9 +478,10 @@ guides_case("M13-英文句子與-CSharp", True, "", add(
     HANDLER, "task you should finish first.\n- task list is below.\n```csharp\nif (ok && task is null) { }\n```\n"
     "`task -v build`、`task test-unit`\n"))
 for text in ("/security-fast-scan", "webapi-real-testing", "feature-development-agent", "development-rules",
-             "decision-framework", "/home/someone/x", "C:\\Users\\someone"):
+             "decision-framework", "/home/someone/x", "C:\\Users\\someone", "/project-init", "Feature Development Agent",
+             "Testing Strategy Agent", "/Users/someone/x"):
     guides_case(f"M14-{text.strip('/').replace('/', '_')}", False, "專屬說明", add(HANDLER, f"看 `{text}`\n"))
-guides_case("M14-內建指令與網址不擋", True, "", add(HANDLER, "用 `/security-review`；見 https://example.invalid/home/page\n"))
+guides_case("M14-內建指令與網址不擋", True, "", add(HANDLER, "用 `/security-review`；見 https://example.invalid/home/page 與 https://example.invalid/Users/page\n"))
 guides_case("M15-空的-CLAUDE", False, "沒有連到", lambda p: (p / "CLAUDE.md").write_text("", encoding="utf-8"))
 guides_case("M15-只剩短檔", False, "缺少條文", lambda p: (p / "CODING_STANDARDS.md").write_text(
     "本文在別處，含 E2、L1、Q3、V1。\n", encoding="utf-8"))
@@ -468,6 +503,7 @@ def without_rg(c: Context) -> str:
 
 
 def template_case(name: str, expect: str, with_rg: bool) -> None:
+    """with_rg=False 時必須停在開頭：不可印出警告後繼續往下跑。"""
     def action(c: Context):
         env = {"COMPOSE_PROJECT_NAME": "tpl-7-selftest"}
         if with_rg:
@@ -478,7 +514,10 @@ def template_case(name: str, expect: str, with_rg: bool) -> None:
             env["PATH"] = f"{c.tmp / 'rg'}{os.pathsep}{c.bin}{os.pathsep}{os.environ['PATH']}"
         else:
             env["PATH"] = without_rg(c)
-        return c.run(["bash", c.scripts / "verify-template.sh", "--fast"], env, timeout=120)
+        code, output = c.run(["bash", c.scripts / "verify-template.sh", "--fast"], env, timeout=120)
+        if not with_rg and len(output.strip().splitlines()) > 1:
+            return 0, "缺 rg 後仍繼續執行\n" + output
+        return code, output
 
     case(name, False, expect, action)
 
@@ -490,19 +529,34 @@ template_case("M16-有-rg-照常往下跑", "fake-dotnet-reached", with_rg=True)
 def ci_case(c: Context):
     text = (c.scripts.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     job = text.split("\n  template-matrix:", 1)[-1]
-    ok = all(word in job for word in ("RG_VERSION=", "RG_SHA256=", "sha256sum -c"))
+    ok = all(word in job for word in ("RG_VERSION=", "RG_SHA256=", "sha256sum -c", "tar -xzf /tmp/rg.tar.gz",
+                                      '"${RG_DIR}/rg"', ">> \"${GITHUB_PATH}\""))
     return (0, "") if ok else (1, "template-matrix 沒有固定版本的 ripgrep 安裝步驟")
 
 
 case("M16-CI-安裝固定版本", True, "", ci_case)
 
 
-# -- cleanup-e2e（S7）
-def cleanup_case(c: Context):
+def ci_selftest_case(c: Context):
+    text = (c.scripts.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
+    job = text.split("\n  links:", 1)[-1].split("\n  build:", 1)[0]
+    return (0, "") if "run: ./scripts/verify-checks.sh check-scripts" in job else (1, "links 工作沒有跑腳本自我測試")
+
+
+case("建議3-CI-跑自我測試", True, "", ci_selftest_case)
+
+
+# -- cleanup-e2e（S7、R2）
+def cleanup(c: Context, baseline: list[str] | None) -> tuple[int, str, str, bool]:
+    """回傳 (結束碼, 輸出, docker 呼叫紀錄, API 行程與目錄是否已清掉)。baseline 是本輪開始前既有的 volume。"""
     e2e = pathlib.Path(tempfile.mkdtemp(prefix="tpl-7-e2e.", dir=c.tmp))
-    (e2e / "work").mkdir()
+    # downed：agent 自己 down 過、只剩 volume；same2：本輪 env 指到別人正在用的名稱
+    write(e2e, {"work/x/env/local.env": "COMPOSE_PROJECT_NAME=tpl-7-downed\n",
+                "b/y/env/local.env": "COMPOSE_PROJECT_NAME=same\n"})
+    if baseline is not None:
+        (e2e / "volumes.before").write_text("".join(f"{v}\n" for v in baseline), encoding="utf-8")
     listing, log = c.tmp / "ps.txt", c.tmp / "docker.log"
-    listing.write_text(f"mine|tpl-7-shop|{e2e}/work/x\nother|tpl-7-other|/srv/other\n"
+    listing.write_text(f"mine|tpl-7-shop|{e2e}/work/x\nmine2|tpl-7-old|{e2e}/work/z\nother|tpl-7-other|/srv/other\n"
                        f"shared1|same|{e2e}/b\nshared2|same|/srv/same\n", encoding="utf-8")
     api = subprocess.Popen(["sleep", "60"], cwd=e2e / "work")
     try:
@@ -512,13 +566,31 @@ def cleanup_case(c: Context):
     finally:
         api.kill()
     calls = log.read_text(encoding="utf-8") if log.exists() else ""
-    good = ("rm -f mine shared1" in calls and "volume rm volume-of-tpl-7-shop" in calls
-            and "network rm network-of-tpl-7-shop" in calls and "other" not in calls.replace("tpl-7-other", "other ", 0)
-            and "of-same" not in calls and stopped and not e2e.exists())
-    return (code, output) if code or good else (1, output + calls)
+    return code, output, calls, stopped and not e2e.exists()
 
 
-case("S7-只清自己的", True, "", cleanup_case)
+def cleanup_case(name: str, baseline: list[str] | None, wanted: tuple, forbidden: tuple, expect: str = "") -> None:
+    def action(c: Context):
+        code, output, calls, done = cleanup(c, baseline)
+        problems = [f"缺少呼叫 {w}" for w in wanted if w not in calls]
+        problems += [f"不該呼叫 {w}" for w in forbidden if w in calls]
+        if expect not in output:
+            problems.append(f"輸出缺少 {expect}")
+        if not done:
+            problems.append("API 行程或目錄沒清掉")
+        return (1, "\n".join([*problems, output, calls])) if problems else (code, output)
+
+    case(name, True, "", action)
+
+
+cleanup_case("S7-只清自己的", [], ("rm -f -v mine mine2 shared1", "volume rm volume-of-tpl-7-shop",
+                               "network rm network-of-tpl-7-shop"),
+             ("shared2", "of-same", "of-tpl-7-other", " other"))
+cleanup_case("R2-原有的-volume-不刪", ["volume-of-tpl-7-old", "volume-of-tpl-7-downed"],
+             ("volume rm volume-of-tpl-7-shop", "network rm network-of-tpl-7-old"),
+             ("volume rm volume-of-tpl-7-old", "volume rm volume-of-tpl-7-downed"))
+cleanup_case("R2-自己-down-過的-volume", [], ("volume rm volume-of-tpl-7-downed",), ("of-same",))
+cleanup_case("R2-沒有清單只警告", None, ("rm -f -v mine",), ("volume rm",), expect="不刪 volume")
 
 
 def main() -> int:

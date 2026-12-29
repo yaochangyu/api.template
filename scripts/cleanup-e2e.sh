@@ -47,15 +47,29 @@ while IFS='|' read -r id project dir; do
         others["${project}"]=1
     fi
 done <<<"${listing}"
-[[ "${#mine[@]}" -eq 0 ]] || timeout 120 docker rm -f "${mine[@]}" >/dev/null
+[[ "${#mine[@]}" -eq 0 ]] || timeout 120 docker rm -f -v "${mine[@]}" >/dev/null
+
+# agent 自己 down 過的專案已沒有容器，從本輪的 env/local.env 取名稱
+while IFS= read -r envfile; do
+    name="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' "${envfile}" | tail -1 | tr -cd 'a-z0-9_-')"
+    [[ -z "${name}" ]] || ours["${name}"]=1
+done < <(find "${E2E}" -type f -path '*/env/local.env' -not -path "${E2E}/source/*" -not -path "${E2E}/cache/*")
+
+# 準備階段記下的既有 volume；同名專案之前 down 過留下的資料只能靠它辨認
+before="${E2E}/volumes.before"
+[[ -f "${before}" ]] || echo "[WARN] 沒有 ${before}，認不出哪些 volume 是原有的，不刪 volume"
+
 for project in "${!ours[@]}"; do
     # 同名專案也在別處使用時，網路與 volume 可能是別人的
     [[ -z "${others[${project}]:-}" ]] || { echo "[WARN] ${project} 在別處也有容器，保留網路與 volume"; continue; }
-    for kind in network volume; do
-        found="$(timeout 60 docker "${kind}" ls -q --filter "label=com.docker.compose.project=${project}")"
-        [[ -z "${found}" ]] || timeout 120 docker "${kind}" rm ${found} >/dev/null
-    done
-    echo "[INFO] 已移除 compose 專案 ${project}"
+    label="label=com.docker.compose.project=${project}"
+    found="$(timeout 60 docker network ls -q --filter "${label}")"
+    [[ -z "${found}" ]] || timeout 120 docker network rm ${found} >/dev/null
+    if [[ -f "${before}" ]]; then
+        found="$(timeout 60 docker volume ls -q --filter "${label}" | { grep -vxFf "${before}" || true; })"
+        [[ -z "${found}" ]] || timeout 120 docker volume rm ${found} >/dev/null
+    fi
+    echo "[INFO] 已清理 compose 專案 ${project}"
 done
 
 if [[ "${KEEP}" == --keep-dir ]]; then

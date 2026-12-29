@@ -214,7 +214,7 @@ URL="http://127.0.0.1:${API_PORT}"
 healthy=0
 for _ in $(seq "${HEALTH_TIMEOUT:-180}"); do
     kill -0 "${API_PID}" 2>/dev/null || { tail -50 "${WORK}/api.log" >&2; fail "API 提早結束"; }
-    if curl -fsS -m 5 "${URL}/health/ready" 2>/dev/null | grep -q '"status":"Healthy"'; then
+    if curl -fsS -m 5 "${URL}/health/ready" 2>/dev/null | grep -q '^{"status":"Healthy"'; then
         healthy=1
         break
     fi
