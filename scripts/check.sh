@@ -89,6 +89,7 @@ PY
 run_links() {
     echo "=== links ==="
     python3 "${REPO_ROOT}/scripts/check_links.py" "${REPO_ROOT}"
+    PYTHONDONTWRITEBYTECODE=1 python3 "${REPO_ROOT}/scripts/check_skill.py" "${REPO_ROOT}/.claude/skills/project-init"
     echo "[PASS] links"
 }
 

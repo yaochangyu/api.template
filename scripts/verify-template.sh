@@ -219,7 +219,7 @@ check_no_residue() {
     fi
 
     # 3. 不含不該帶的檔案與目錄
-    for forbidden in ".archive" "health-check" "tree.md" ".scratch" ".template.config" "env/local.env" ".github" "scripts" ".claude" ".mcp.json" "env/.template-config.json"; do
+    for forbidden in ".archive" "health-check" "tree.md" ".scratch" ".template.config" "env/local.env" ".github" "scripts" ".mcp.json" "env/.template-config.json"; do
         if [[ -e "${out_dir}/${forbidden}" ]]; then
             echo "[FAIL] 產出專案不應包含 ${forbidden}" >&2
             return 1
@@ -295,6 +295,15 @@ check_no_residue() {
             return 1
         fi
     fi
+}
+
+# 指南內容與連結；一次列出該組合的全部問題
+check_guides() {
+    local out_dir="$1"
+    local db="$2"
+    local redis_mode="$3"
+    step "檢查產出專案的指南 (${db}, ${redis_mode})"
+    PYTHONDONTWRITEBYTECODE=1 timeout 60 python3 "${REPO_ROOT}/scripts/check_guides.py" "${out_dir}" "${db}" "${redis_mode}"
 }
 
 # 條件區塊剝除後不得留下雙空行或獨立成行的分號（工具產生的檔案除外）
@@ -807,6 +816,22 @@ if [[ "${MODE}" == "fast" ]]; then
         combos=("sqlserver:redis" "sqlserver:no-redis" "postgres:redis" "postgres:no-redis")
     fi
 
+    # 秒級的指南檢查先跑完所有組合，再做需要編譯的檢查
+    step "project-init 可獨立使用"
+    guides_failed=0
+    PYTHONDONTWRITEBYTECODE=1 python3 "${REPO_ROOT}/scripts/check_skill.py" "${REPO_ROOT}/.claude/skills/project-init" || guides_failed=1
+    for combo in "${combos[@]}"; do
+        db="${combo%%:*}"
+        redis_mode="${combo##*:}"
+        out_dir="${WORK_DIR}/guides-${db}-${redis_mode}"
+        generate_project "${HIVE_DIR}" "Acme.Shop-Api" "${db}" "${redis_mode}" "${out_dir}"
+        check_guides "${out_dir}" "${db}" "${redis_mode}" || guides_failed=1
+    done
+    if [[ "${guides_failed}" -ne 0 ]]; then
+        CURRENT_STEP="指南檢查"
+        exit 1
+    fi
+
     for combo in "${combos[@]}"; do
         db="${combo%%:*}"
         redis_mode="${combo##*:}"
@@ -844,6 +869,7 @@ fi
 OUT_DIR="${WORK_DIR}/Acme.Shop-Api"
 generate_project "${HIVE_DIR}" "Acme.Shop-Api" "${DB_CHOICE}" "${REDIS_CHOICE}" "${OUT_DIR}"
 check_no_residue "${OUT_DIR}" "${DB_CHOICE}" "${REDIS_CHOICE}" "Acme.Shop-Api"
+check_guides "${OUT_DIR}" "${DB_CHOICE}" "${REDIS_CHOICE}"
 check_project_paths_and_env "${OUT_DIR}" "Acme.Shop-Api"
 build_zero_warnings "${OUT_DIR}"
 check_migrations "${OUT_DIR}"

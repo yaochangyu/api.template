@@ -121,6 +121,9 @@ def main() -> int:
             if path_part
             else root / file_rel
         )
+        if not target.resolve().is_relative_to(root):
+            bad.append(f"{file_rel}:{line_no} 指向根目錄外 {url}")
+            return
         if not target.exists():
             bad.append(f"{file_rel}:{line_no} 找不到檔案 {url}")
             return
