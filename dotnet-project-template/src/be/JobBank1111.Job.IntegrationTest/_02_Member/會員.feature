@@ -305,6 +305,92 @@ Feature: 會員查詢與新增
         Then 預期得到 HttpStatusCode 為 "500"
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
 
+    Scenario Outline: 新增會員輸入不合格時回 400 ValidationError 且不寫入
+        Given 調用端已準備 Body 參數(Json)
+        """
+        <Body>
+        """
+        When 調用端發送 "POST" 請求至 "api/<Ver>/members"
+        Then 預期得到 HttpStatusCode 為 "400"
+        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "ValidationError"
+        Then 預期回傳內容中路徑 "$.traceId" 不為空
+        Then 預期資料庫中的會員總筆數為 0
+
+        Examples:
+            | Case                            | Ver | Body                                                                                         |
+            | 缺 name                          | v1  | { "email": "new@example.com", "age": 20 }                                                    |
+            | 缺 name                          | v2  | { "email": "new@example.com", "age": 20 }                                                    |
+            | name null                       | v1  | { "email": "new@example.com", "name": null, "age": 20 }                                      |
+            | name null                       | v2  | { "email": "new@example.com", "name": null, "age": 20 }                                      |
+            | name 空字串                        | v1  | { "email": "new@example.com", "name": "", "age": 20 }                                        |
+            | name 空字串                        | v2  | { "email": "new@example.com", "name": "", "age": 20 }                                        |
+            | name 只有空白                       | v1  | { "email": "new@example.com", "name": "   ", "age": 20 }                                     |
+            | name 只有空白                       | v2  | { "email": "new@example.com", "name": "   ", "age": 20 }                                     |
+            | name 21 字                       | v1  | { "email": "new@example.com", "name": "名名名名名名名名名名名名名名名名名名名名名", "age": 20 }                   |
+            | name 21 字                       | v2  | { "email": "new@example.com", "name": "名名名名名名名名名名名名名名名名名名名名名", "age": 20 }                   |
+            | name 11 個 emoji（22 個 UTF-16 單位） | v1  | { "email": "new@example.com", "name": "😀😀😀😀😀😀😀😀😀😀😀", "age": 20 }                             |
+            | name 11 個 emoji（22 個 UTF-16 單位） | v2  | { "email": "new@example.com", "name": "😀😀😀😀😀😀😀😀😀😀😀", "age": 20 }                             |
+            | name 含 NUL 字元                   | v1  | { "email": "new@example.com", "name": "a\\u0000b", "age": 20 }                               |
+            | name 含 NUL 字元                   | v2  | { "email": "new@example.com", "name": "a\\u0000b", "age": 20 }                               |
+            | 缺 email                         | v1  | { "name": "new", "age": 20 }                                                                 |
+            | 缺 email                         | v2  | { "name": "new", "age": 20 }                                                                 |
+            | email null                      | v1  | { "email": null, "name": "new", "age": 20 }                                                  |
+            | email null                      | v2  | { "email": null, "name": "new", "age": 20 }                                                  |
+            | email 空字串                       | v1  | { "email": "", "name": "new", "age": 20 }                                                    |
+            | email 空字串                       | v2  | { "email": "", "name": "new", "age": 20 }                                                    |
+            | email 沒有 @                      | v1  | { "email": "new.example.com", "name": "new", "age": 20 }                                     |
+            | email 沒有 @                      | v2  | { "email": "new.example.com", "name": "new", "age": 20 }                                     |
+            | email 兩個 @                      | v1  | { "email": "a@@example.com", "name": "new", "age": 20 }                                      |
+            | email 兩個 @                      | v2  | { "email": "a@@example.com", "name": "new", "age": 20 }                                      |
+            | email @ 前沒有字                    | v1  | { "email": "@example.com", "name": "new", "age": 20 }                                        |
+            | email @ 前沒有字                    | v2  | { "email": "@example.com", "name": "new", "age": 20 }                                        |
+            | email @ 後沒有字                    | v1  | { "email": "new@", "name": "new", "age": 20 }                                                |
+            | email @ 後沒有字                    | v2  | { "email": "new@", "name": "new", "age": 20 }                                                |
+            | email 含空白                       | v1  | { "email": "a b@example.com", "name": "new", "age": 20 }                                     |
+            | email 含空白                       | v2  | { "email": "a b@example.com", "name": "new", "age": 20 }                                     |
+            | email 含非 ASCII 字元               | v1  | { "email": "王@example.com", "name": "new", "age": 20 }                                       |
+            | email 含非 ASCII 字元               | v2  | { "email": "王@example.com", "name": "new", "age": 20 }                                       |
+            | email 51 字                      | v1  | { "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com", "name": "new", "age": 20 } |
+            | email 51 字                      | v2  | { "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com", "name": "new", "age": 20 } |
+            | 缺 age                           | v1  | { "email": "new@example.com", "name": "new" }                                                |
+            | 缺 age                           | v2  | { "email": "new@example.com", "name": "new" }                                                |
+            | age 0                           | v1  | { "email": "new@example.com", "name": "new", "age": 0 }                                      |
+            | age 0                           | v2  | { "email": "new@example.com", "name": "new", "age": 0 }                                      |
+            | age -1                          | v1  | { "email": "new@example.com", "name": "new", "age": -1 }                                     |
+            | age -1                          | v2  | { "email": "new@example.com", "name": "new", "age": -1 }                                     |
+            | age 151                         | v1  | { "email": "new@example.com", "name": "new", "age": 151 }                                    |
+            | age 151                         | v2  | { "email": "new@example.com", "name": "new", "age": 151 }                                    |
+
+    Scenario Outline: 新增會員輸入剛好在限制內時寫入成功
+        Given 調用端已準備 Body 參數(Json)
+        """
+        <Body>
+        """
+        When 調用端發送 "POST" 請求至 "api/<Ver>/members"
+        Then 預期得到 HttpStatusCode 為 "<Status>"
+        Then 預期資料庫中的會員總筆數為 1
+
+        Examples:
+            | Case            | Ver | Status | Body                                                                                        |
+            | name 1 字        | v1  | 200    | { "email": "new@example.com", "name": "名", "age": 20 }                                      |
+            | name 1 字        | v2  | 204    | { "email": "new@example.com", "name": "名", "age": 20 }                                      |
+            | name 20 個英數字    | v1  | 200    | { "email": "new@example.com", "name": "aaaaaaaaaaaaaaaaaaaa", "age": 20 }                   |
+            | name 20 個英數字    | v2  | 204    | { "email": "new@example.com", "name": "aaaaaaaaaaaaaaaaaaaa", "age": 20 }                   |
+            | name 20 個中文字    | v1  | 200    | { "email": "new@example.com", "name": "名名名名名名名名名名名名名名名名名名名名", "age": 20 }                   |
+            | name 20 個中文字    | v2  | 204    | { "email": "new@example.com", "name": "名名名名名名名名名名名名名名名名名名名名", "age": 20 }                   |
+            | name 10 個 emoji | v1  | 200    | { "email": "new@example.com", "name": "😀😀😀😀😀😀😀😀😀😀", "age": 20 }                             |
+            | name 10 個 emoji | v2  | 204    | { "email": "new@example.com", "name": "😀😀😀😀😀😀😀😀😀😀", "age": 20 }                             |
+            | email 50 字      | v1  | 200    | { "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com", "name": "new", "age": 20 } |
+            | email 50 字      | v2  | 204    | { "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com", "name": "new", "age": 20 } |
+            | email 沒有點號      | v1  | 200    | { "email": "yao@9527", "name": "new", "age": 20 }                                           |
+            | email 沒有點號      | v2  | 204    | { "email": "yao@9527", "name": "new", "age": 20 }                                           |
+            | email 含符號       | v1  | 200    | { "email": "first.last+tag_1-2@sub.example.com", "name": "new", "age": 20 }                 |
+            | email 含符號       | v2  | 204    | { "email": "first.last+tag_1-2@sub.example.com", "name": "new", "age": 20 }                 |
+            | age 1           | v1  | 200    | { "email": "new@example.com", "name": "new", "age": 1 }                                     |
+            | age 1           | v2  | 204    | { "email": "new@example.com", "name": "new", "age": 1 }                                     |
+            | age 150         | v1  | 200    | { "email": "new@example.com", "name": "new", "age": 150 }                                   |
+            | age 150         | v2  | 204    | { "email": "new@example.com", "name": "new", "age": 150 }                                   |
+
     Scenario Outline: 非預期例外由全域處理回應
         Given 資料庫的 Member 資料表暫時無法使用
         Given 調用端已準備 Body 參數(Json)
@@ -323,15 +409,17 @@ Feature: 會員查詢與新增
             | GET    | api/v2/members:cursor |
 
     Scenario: 寫入失敗的錯誤回應不帶出個人資料
+        # Id 超過欄位長度，讓請求通過輸入驗證後才在寫入時失敗
+        Given Uuid 產生器固定回傳 "member-id-longer-than-fifty-characters-000000000000"
         Given 調用端已準備 Body 參數(Json)
         """
-        { "email": "private@example.com", "name": "姓名超過資料庫欄位長度上限的測試用會員名稱字串", "age": 20 }
+        { "email": "private@example.com", "name": "不可外洩的姓名", "age": 20 }
         """
         When 調用端發送 "POST" 請求至 "api/v2/members"
         Then 預期得到 HttpStatusCode 為 "500"
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
         Then 預期回應內容不包含 "private@example.com"
-        Then 預期回應內容不包含 "姓名超過"
+        Then 預期回應內容不包含 "不可外洩的姓名"
 
     Scenario Outline: 資料庫 Email 為 NULL 時 v1 與 v2 offset 皆回傳 null
         Given 資料庫已存在 Member 資料

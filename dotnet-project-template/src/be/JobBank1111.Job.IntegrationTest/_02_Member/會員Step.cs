@@ -345,6 +345,13 @@ public class 會員Step : Steps
         (await dbContext.Members.CountAsync(p => p.Email == email)).Should().Be(expected);
     }
 
+    [Then(@"預期資料庫中的會員總筆數為 (\d+)")]
+    public async Task Then預期資料庫中的會員總筆數為(int expected)
+    {
+        await using var dbContext = await this.ScenarioContext.GetMemberDbContextFactory().CreateDbContextAsync();
+        (await dbContext.Members.CountAsync()).Should().Be(expected);
+    }
+
     [Then(@"預期回傳內容沒有 data")]
     public void Then預期回傳內容沒有data()
     {
