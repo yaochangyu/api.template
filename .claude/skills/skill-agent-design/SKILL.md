@@ -372,12 +372,7 @@ description: API 開發流程引導技能
 
 ## 實作範例
 
-開發者應使用 FileResolver 參考專案內的實際代碼，而不是在 assets/ 中複製範本：
-
-```bash
-node .claude/skills/shared/FileResolver.js get-content \
-  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberController.cs
-```
+開發者應以相對連結參考專案內的實際代碼，而不是在 assets/ 中複製範本，例如 `dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberController.cs`。
 ```
 
 ### 範例 3: Agent 定義
@@ -469,7 +464,6 @@ tools: ['grep', 'glob', 'view', 'task']
 - `bdd-testing` - BDD 測試實作參考
 
 ## 相關 Agents
-- `project-setup` - 專案初始化協調
 - `feature-development` - 功能開發協調
 
 ## 核心原則提醒

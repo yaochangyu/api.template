@@ -3,3 +3,5 @@
 .omo/
 # Python 編譯產物
 __pycache__/
+# 個人設定，不入版控
+.claude/settings.local.json
