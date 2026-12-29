@@ -29,7 +29,7 @@ Handler 層是業務邏輯的核心，位於 Controller 和 Repository 之間，
 
 ## 交易與例外
 
-Handler 不開交易、不捕捉例外：
+Handler 不開交易、不捕捉主操作的例外（附帶工作除外）：
 
 - [交易管理](../../ef-core/SKILL.md#4-交易管理)
 - [捕捉例外的規則](../../error-handling/SKILL.md#捕捉例外的規則)

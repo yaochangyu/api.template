@@ -58,10 +58,10 @@ public async Task<Result<TSuccess, Failure>> MethodAsync(...)
 本節是捕捉例外的唯一說明處。
 
 1. 只捕捉預期的例外（例如並行衝突、唯一鍵重複），轉成 `Failure` 並把原始例外放進 `Failure.Exception`。`Failure.Data` 會回傳給呼叫端，不放請求內容或資料庫查到的資料。
-2. 其他例外不捕捉（不寫 `catch (Exception)` 或空 `catch`），交給 [ExceptionHandlingMiddleware](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ExceptionHandlingMiddleware.cs)，由它記錄一次並回 500。
+2. 其他例外不捕捉（不寫 `catch (Exception)` 或沒有型別的 `catch`），交給 [ExceptionHandlingMiddleware](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ExceptionHandlingMiddleware.cs)，由它記錄一次並回 500。
 3. 沒有全域處理的進入點（背景工作、程式啟動）可自行捕捉並記錄。
 4. 清理後以 `throw;` 原樣重拋可以；不在 `catch` 裡記錄後又重拋。
-5. 中介軟體內失敗也不應影響回應的附帶工作（例如記錄請求參數）可捕捉所有例外，但必須記錄。
+5. 附帶工作（失敗也不改變主操作結果或回應，例如寄信成功後的斷線、記錄請求參數）可捕捉所有例外，但必須記錄；`try` 只包附帶工作，不得包住主操作。
 6. 預期的業務失敗用 `Result` 回傳，不拋例外。
 
 ```csharp
@@ -102,7 +102,7 @@ public async Task<Result<int, Failure>> InsertAsync(InsertMemberRequest request,
 | 層 | 做什麼 |
 |----|--------|
 | Repository | 依[上面的規則](#捕捉例外的規則)把預期的例外轉成 `Failure` |
-| Handler | 回傳業務失敗、轉發 Repository 的 `Failure`；不捕捉例外 |
+| Handler | 回傳業務失敗、轉發 Repository 的 `Failure`；不捕捉主操作的例外（附帶工作除外） |
 | Controller | 用 `result.ToActionResult()` 或 `result.ToFailureResult()`（[ActionResult.cs](../../../dotnet-project-template/src/be/JobBank1111.Job.WebAPI/ActionResult.cs)）轉成 HTTP 回應 |
 | Middleware | 記錄未捕捉的例外並回 500 |
 

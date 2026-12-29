@@ -34,10 +34,10 @@ app.UseAuthorization();
 
 本節是日誌的唯一說明處。
 
-- Controller、Handler、Repository 不寫日誌（降級處理除外，見下）。請求由中介軟體記錄，未捕捉的例外由 `ExceptionHandlingMiddleware` 記錄一次。
+- Controller、Handler、Repository 不寫日誌（降級處理與附帶工作失敗除外，見下）。請求由中介軟體記錄，未捕捉的例外由 `ExceptionHandlingMiddleware` 記錄一次。
 - 背景工作沒有全域處理，可自行記錄。
 - 預期的失敗（`Result`）不寫錯誤日誌。帶 `Failure.Exception` 的失敗，由共用的回應轉換（`ActionResult`）記錄一次 Warning：錯誤碼、例外型別、TraceId，不記完整訊息。
-- 降級處理（攔下預期例外後改走備援，沒有回傳失敗）可在該處記錄一次，內容同上。
+- 降級處理（攔下預期例外後改走備援，沒有回傳失敗）與附帶工作失敗可在該處記錄一次，內容同上。
 - 用戶端中斷請求（`RequestAborted` 已取消）不記 Error。
 - 唯一鍵錯誤訊息可能含重複的值（如 Email），記錄例外物件前要留意；預期的資料庫例外（如唯一索引衝突）必須在 Repository 攔截並轉為 `Failure`，欄位長度限制必須在輸入驗證層先擋，避免未預期 `SqlException`（如截斷錯誤 2628）將敏感值寫入 Error 日誌。
 - 日誌不含密碼、token、cookie、連線字串與個資（姓名、Email、電話等），包含請求本文、標頭、SQL 參數值與查詢標籤。

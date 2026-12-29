@@ -159,19 +159,19 @@ public async Task<Result<int, Failure>> InsertAsync(InsertMemberRequest request,
 
 ### 🔒 核心原則
 1. **Result Pattern 必用**：不拋出業務邏輯例外
-2. **不捕捉例外**：見[捕捉例外的規則](../error-handling/SKILL.md#捕捉例外的規則)
+2. **不捕捉主操作的例外**（附帶工作除外）：見[捕捉例外的規則](../error-handling/SKILL.md#捕捉例外的規則)
 3. **CancellationToken**：所有非同步方法都支援
 4. **單一職責**：一個 Handler 對應一個功能領域
 
 ### 📋 最佳實踐
-1. **不記錄日誌**：見[日誌規則](../middleware/references/middleware-architecture.md#日誌規則)
+1. **不記錄日誌**（附帶工作失敗除外）：見[日誌規則](../middleware/references/middleware-architecture.md#日誌規則)
 2. **業務驗證優先**：在資料庫操作前先驗證業務規則
 3. **不開交易**：需要一起成敗的寫入交給同一個 Repository 方法
 4. **避免過度設計**：從簡單開始，需要時再重構
 
 ### ✅ 成功指標
 - [ ] 使用 Result Pattern 回傳
-- [ ] 沒有 try/catch、交易與日誌
+- [ ] 沒有交易；try/catch 與日誌只用於附帶工作
 - [ ] 支援 CancellationToken
 - [ ] 不包含 HTTP 相關邏輯
 - [ ] 透過 Repository 存取資料
