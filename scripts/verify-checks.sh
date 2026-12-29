@@ -511,8 +511,8 @@ case_interrupt_cleanup() {
         while IFS= read -r cid; do
             [[ -z "${cid}" ]] && continue
             image="$(docker inspect --format '{{.Config.Image}}' "${cid}" 2>/dev/null || true)"
-            # 跳過 testcontainers/ryuk，真的等到業務容器（MSSQL/Redis/MockServer）啟動才取 session-id
-            if [[ "${image}" == *"ryuk"* ]]; then
+            # 只認本範本 TestContainerFactory 使用的映像，避免把同機其他專案的 Testcontainers 當成本次建立的
+            if [[ "${image}" != "mcr.microsoft.com/mssql/server:2022-CU17-ubuntu-22.04" && "${image}" != "redis:7.4-alpine" ]]; then
                 continue
             fi
             sid="$(docker inspect --format '{{index .Config.Labels "org.testcontainers.session-id"}}' "${cid}" 2>/dev/null || true)"
