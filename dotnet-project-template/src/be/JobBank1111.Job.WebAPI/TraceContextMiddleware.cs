@@ -25,7 +25,7 @@ public partial class TraceContextMiddleware(RequestDelegate next, IHostEnvironme
         // 先寫入回應標頭，確保 401 等提前結束的回應也帶有 TraceId
         httpContext.Response.Headers.TryAdd(SysHeaderNames.TraceId, traceId);
 
-        // 範本沒有內建登入驗證：假登入只在 Development 環境啟用；
+        // 本專案沒有內建登入驗證：假登入只在 Development 環境啟用；
         // 上線前請在此處替換為真實的驗證機制（如 JWT Bearer / Cookie Authentication）
         if (environment.IsDevelopment())
         {

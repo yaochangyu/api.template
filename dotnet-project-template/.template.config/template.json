@@ -146,7 +146,7 @@
           "after": ", \""
         },
         {
-          "after": "<_TemplateOriginalName>"
+          "after": "<_OriginalProjectName>"
         }
       ]
     },
@@ -276,7 +276,7 @@
         {
           "condition": "(USE_REDIS)",
           "exclude": [
-            "src/be/JobBank1111.Job.IntegrationTest/NoRedisStartupAndPagingTest.cs"
+            "src/be/JobBank1111.Job.IntegrationTest/MemoryCacheStartupAndPagingTest.cs"
           ]
         }
       ]

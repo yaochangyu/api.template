@@ -31,10 +31,10 @@ public class 會員Step : Steps
 
     [BeforeScenario("member")]
     [AfterScenario("member")]
-    public static async Task ResetRedisAndSchema()
+    public static async Task ResetCacheAndSchema()
     {
         // 快取與結構異動不在 BaseStep 的清資料範圍，前後都要還原回 Migration 基準狀態，避免污染其他情境。
-        // 先還原資料庫，Redis 連線失敗時資料表才不會停在改名狀態
+        // 先還原資料庫，快取連線失敗時資料表才不會停在改名狀態
 #if USE_POSTGRES
         await ExecuteSqlAsync("""
             DO $$
@@ -192,8 +192,8 @@ public class 會員Step : Steps
         ReplaceHttpClient(services => services.PostConfigure<RedisCacheOptions>(options =>
             options.Configuration = "127.0.0.1:1,abortConnect=false,connectTimeout=500,asyncTimeout=500"));
     }
-#endif
 
+#endif
     [When(@"直接以 MemberRepository 新增 Email ""(.*)""")]
     public async Task When直接以MemberRepository新增(string email)
     {

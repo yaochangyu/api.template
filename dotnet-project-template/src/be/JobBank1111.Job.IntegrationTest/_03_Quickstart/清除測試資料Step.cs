@@ -4,7 +4,7 @@ using JobBank1111.Job.DB;
 using Microsoft.EntityFrameworkCore;
 using Reqnroll;
 
-// 測試用的 DDL 只帶入本檔寫死的識別字；PostgreSQL 分支沒有時態資料表可查
+// 測試用的 DDL 只帶入本檔寫死的識別字；步驟方法須為實體方法供 Reqnroll 綁定
 #pragma warning disable EF1002, CA1822
 
 namespace JobBank1111.Job.WebAPI.IntegrationTest._03_Quickstart;
@@ -16,8 +16,8 @@ public class 清除測試資料Step : Steps
 
     private Exception? _failure;
 
-    [Given(@"資料庫另有參照 Member 的子資料表與時態資料表")]
-    public async Task Given資料庫另有參照Member的子資料表與時態資料表()
+    [Given(@"資料庫另有參照 Member 的子資料表")]
+    public async Task Given資料庫另有參照Member的子資料表()
     {
         await using var dbContext = await CreateDbContextAsync();
         var now = DateTimeOffset.UnixEpoch;
@@ -129,8 +129,8 @@ public class 清除測試資料Step : Steps
         disabled.Should().Be(0);
     }
 
-    [Then(@"預期時態資料表維持啟用")]
-    public async Task Then預期時態資料表維持啟用()
+    [Then(@"預期資料表的結構設定維持不變")]
+    public async Task Then預期資料表的結構設定維持不變()
     {
 #if USE_POSTGRES
         await Task.CompletedTask;

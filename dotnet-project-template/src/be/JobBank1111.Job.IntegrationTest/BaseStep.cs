@@ -38,8 +38,8 @@ public class BaseStep : Steps
     /// 本次測試自行建立的 Redis 容器連線字串；需要清除資料時只能用這個值
     /// </summary>
     public static string? RedisContainerConnectionString { get; private set; }
-#endif
 
+#endif
     private const string StringEquals = "字串等於";
     private const string NumberEquals = "數值等於";
     private const string BoolEquals = "布林值等於";
@@ -362,8 +362,7 @@ public class BaseStep : Steps
                 var expect = DateTimeOffset.Parse(expected);
                 var actual = destJsonNode.Evaluate(srcJsonNode).Matches.FirstOrDefault()
                         ?.Value
-                        ?.GetValue<DateTimeOffset>()
-                    ;
+                        ?.GetValue<DateTimeOffset>();
                 var errorReason =
                     $"{nameof(operationType)}: [{operationType}], {nameof(selectPath)}: [{selectPath}], {nameof(expected)}: [{expect}], {nameof(actual)}: [{actual}]";
                 actual.Should().Be(expect, errorReason);

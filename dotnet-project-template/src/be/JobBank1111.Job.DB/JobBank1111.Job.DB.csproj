@@ -24,6 +24,6 @@
     <ItemGroup Condition="'$(TemplateDb)' == 'postgres'">
         <Compile Remove="Migrations/SqlServer/**" />
     </ItemGroup>
-    <!--#endif-->
 
+    <!--#endif-->
 </Project>

@@ -16,8 +16,7 @@ public class CacheProviderFactoryTest
         Environment.SetEnvironmentVariable(nameof(DEFAULT_CACHE_EXPIRATION), "00:00:05");
 
         var configurationBuilder = new ConfigurationBuilder();
-        configurationBuilder.AddEnvironmentVariables()
-            ;
+        configurationBuilder.AddEnvironmentVariables();
         var services = new ServiceCollection();
         var configuration = configurationBuilder.Build();
         services.AddSingleton<IConfiguration>(configuration);

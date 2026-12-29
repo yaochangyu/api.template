@@ -126,6 +126,7 @@ public class MemberRepository(
             SqlState: PostgresErrorCodes.UniqueViolation,
             ConstraintName: EmailUniqueIndexName
         };
+
 #else
     // 2601：唯一索引、2627：唯一條件約束或主鍵。訊息中帶單引號的名稱才是違反的索引，
     // 重複的鍵值也會出現在訊息裡，所以不可只比對名稱字樣
@@ -134,8 +135,8 @@ public class MemberRepository(
     private static bool IsEmailUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 } sqlException
         && sqlException.Message.Contains($"'{EmailUniqueIndexName}'");
-#endif
 
+#endif
     public async Task<Result<Member?, Failure>> QueryEmailAsync(string email,
         CancellationToken cancel = default)
     {

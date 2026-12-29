@@ -30,8 +30,8 @@ public class 健康檢查Step : Steps
 #if USE_REDIS
     private const string UnreachableRedis =
         "127.0.0.1:1,password=SecretRedisPass_9527,abortConnect=false,connectTimeout=500,asyncTimeout=500";
-#endif
 
+#endif
     [Given(@"測試伺服器連不上資料庫")]
     public void Given測試伺服器連不上資料庫()
     {
@@ -50,11 +50,12 @@ public class 健康檢查Step : Steps
 #if USE_POSTGRES
         var connectionStringWithoutTimeout =
             $"Host=127.0.0.1;Port={blackholeServer.Port};Database=SecretDbName;Username=postgres;Password=SecretDbPass_9527;";
+
 #else
         var connectionStringWithoutTimeout =
             $"Server=127.0.0.1,{blackholeServer.Port};Database=SecretDbName;User Id=sa;Password=SecretDbPass_9527;TrustServerCertificate=True;";
-#endif
 
+#endif
         CreateIsolatedClient(new Dictionary<string, string>
         {
             [nameof(SYS_DATABASE_CONNECTION_STRING)] = connectionStringWithoutTimeout
@@ -130,7 +131,7 @@ public class 健康檢查Step : Steps
         status.Should().Be(expectedStatus);
 #else
         _ = expectedStatus;
-        this.ScenarioContext.GetJsonNode()["checks"]?["redis"].Should().BeNull();
+        this.ScenarioContext.GetJsonNode()["checks"]!.AsObject().Should().ContainSingle("只有資料庫需要健康檢查");
 #endif
     }
 
@@ -159,8 +160,8 @@ public class 健康檢查Step : Steps
             services => services.PostConfigure<RedisCacheOptions>(options =>
                 options.Configuration = UnreachableRedis));
     }
-#endif
 
+#endif
     private void CreateIsolatedClient(
         IReadOnlyDictionary<string, string> overrides,
         Action<IServiceCollection>? configureServices = null)
@@ -207,8 +208,8 @@ public class 健康檢查Step : Steps
                         {
                             services.AddSingleton(redisEnv);
                         }
-#endif
 
+#endif
                         configureServices?.Invoke(services);
                     });
                 }));

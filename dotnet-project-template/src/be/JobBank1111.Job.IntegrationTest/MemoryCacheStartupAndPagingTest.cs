@@ -15,9 +15,9 @@ using Xunit;
 namespace JobBank1111.Job.WebAPI.IntegrationTest;
 
 /// <summary>
-/// 驗證無 Redis 組合下，不設定 Redis 連線仍可啟動、通過健康檢查，且新增與分頁查詢正常。
+/// 驗證只使用記憶體快取時，不需要外部快取服務即可啟動、通過健康檢查，且新增與分頁查詢正常。
 /// </summary>
-public class NoRedisStartupAndPagingTest : IAsyncLifetime
+public class MemoryCacheStartupAndPagingTest : IAsyncLifetime
 {
     private readonly List<IContainer> _ownedContainers = [];
     private string? _originalDbConn;
@@ -78,7 +78,7 @@ public class NoRedisStartupAndPagingTest : IAsyncLifetime
     }
 
     [Fact]
-    public async Task 無Redis設定時_啟動與健康檢查及分頁查詢皆正常()
+    public async Task 僅記憶體快取時_啟動與健康檢查及分頁查詢皆正常()
     {
         await using var factory = new WebApplicationFactory<Program>()
             .WithWebHostBuilder(builder =>
@@ -86,8 +86,8 @@ public class NoRedisStartupAndPagingTest : IAsyncLifetime
                 builder.UseEnvironment("Testing");
                 builder.ConfigureServices(services =>
                 {
-                    services.AddFakeContextAccessor("no-redis-test");
-                    services.AddSingleton<IStartupFilter>(new TestAuthStartupFilter("no-redis-test"));
+                    services.AddFakeContextAccessor("memory-cache-test");
+                    services.AddSingleton<IStartupFilter>(new TestAuthStartupFilter("memory-cache-test"));
                 });
             });
 
@@ -96,11 +96,11 @@ public class NoRedisStartupAndPagingTest : IAsyncLifetime
         var readyResp = await client.GetAsync("/health/ready");
         readyResp.StatusCode.Should().Be(HttpStatusCode.OK);
         var readyJson = JsonNode.Parse(await readyResp.Content.ReadAsStringAsync())!;
-        readyJson["checks"]?["redis"].Should().BeNull("無 Redis 組合不應註冊 Redis 健康檢查");
+        readyJson["checks"]!.AsObject().Should().ContainSingle("只有資料庫需要健康檢查");
 
         var email = $"nr-{Guid.NewGuid():N}@ex.com";
         using var postContent = new StringContent(
-            $$"""{"email":"{{email}}","name":"NoRedisUser","age":25}""",
+            $$"""{"email":"{{email}}","name":"MemoryUser","age":25}""",
             Encoding.UTF8,
             "application/json");
         var postResp = await client.PostAsync("/api/v2/members", postContent);

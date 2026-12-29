@@ -1,4 +1,4 @@
-<Project InitialTargets="ValidateTemplateProjectName">
+<Project InitialTargets="ValidateProjectName">
   <!--#if (false)-->
   <PropertyGroup>
     <TemplateDb Condition="'$(TemplateDb)' == ''">sqlserver</TemplateDb>
@@ -10,20 +10,20 @@
 
   <PropertyGroup>
     <!-- 建立專案時輸入的名稱。名稱檢查只看這個值，之後自行新增的專案不受影響 -->
-    <_TemplateOriginalName>JobBank1111</_TemplateOriginalName>
+    <_OriginalProjectName>JobBank1111</_OriginalProjectName>
   </PropertyGroup>
 
   <!-- 由 Project 的 InitialTargets 執行，任何建置、還原或測試都會先經過 -->
-  <Target Name="ValidateTemplateProjectName">
+  <Target Name="ValidateProjectName">
     <PropertyGroup>
-      <_HasSpace>$([System.String]::Copy('$(_TemplateOriginalName)').Contains(' '))</_HasSpace>
-      <_ValidChars>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TemplateOriginalName)', '^[A-Za-z0-9._-]+$'))</_ValidChars>
-      <_HasLetter>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TemplateOriginalName)', '[A-Za-z]'))</_HasLetter>
-      <_ValidEnds>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TemplateOriginalName)', '^[A-Za-z0-9](.*[A-Za-z0-9])?$'))</_ValidEnds>
-      <_HasDoubleDot>$([System.String]::Copy('$(_TemplateOriginalName)').Contains('..'))</_HasDoubleDot>
-      <_LengthOk Condition="'$(_TemplateOriginalName.Length)' &lt;= 45">true</_LengthOk>
-      <_FirstSegment>$([System.String]::Copy('$(_TemplateOriginalName)').Split('.')[0])</_FirstSegment>
-      <_HasCSharpKeyword>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TemplateOriginalName)', '(?:^|\.)(?:abstract|as|base|bool|break|byte|case|catch|char|checked|class|const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|false|finally|fixed|float|for|foreach|goto|if|implicit|in|int|interface|internal|is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|public|readonly|record|ref|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|virtual|void|volatile|while)(?:\.|$)'))</_HasCSharpKeyword>
+      <_HasSpace>$([System.String]::Copy('$(_OriginalProjectName)').Contains(' '))</_HasSpace>
+      <_ValidChars>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_OriginalProjectName)', '^[A-Za-z0-9._-]+$'))</_ValidChars>
+      <_HasLetter>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_OriginalProjectName)', '[A-Za-z]'))</_HasLetter>
+      <_ValidEnds>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_OriginalProjectName)', '^[A-Za-z0-9](.*[A-Za-z0-9])?$'))</_ValidEnds>
+      <_HasDoubleDot>$([System.String]::Copy('$(_OriginalProjectName)').Contains('..'))</_HasDoubleDot>
+      <_LengthOk Condition="'$(_OriginalProjectName.Length)' &lt;= 45">true</_LengthOk>
+      <_FirstSegment>$([System.String]::Copy('$(_OriginalProjectName)').Split('.')[0])</_FirstSegment>
+      <_HasCSharpKeyword>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_OriginalProjectName)', '(?:^|\.)(?:abstract|as|base|bool|break|byte|case|catch|char|checked|class|const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|false|finally|fixed|float|for|foreach|goto|if|implicit|in|int|interface|internal|is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|public|readonly|record|ref|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|virtual|void|volatile|while)(?:\.|$)'))</_HasCSharpKeyword>
       <_ConflictsBclOrPkg>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_FirstSegment)', '^(?:System|Microsoft|Serilog|FluentValidation|Refit|Reqnroll|Xunit|Testcontainers|Flurl|Json|CSharpFunctionalExtensions|DotNet|StackExchange|Member)$'))</_ConflictsBclOrPkg>
       <!--#if (USE_POSTGRES)-->
       <_ConflictsDbPkg>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_FirstSegment)', '^Npgsql$'))</_ConflictsDbPkg>
@@ -33,16 +33,16 @@
     </PropertyGroup>
 
     <Error Condition="'$(_HasSpace)' == 'True'"
-           Text="專案名稱 '$(_TemplateOriginalName)' 不合法：不可包含空白字元。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
+           Text="專案名稱 '$(_OriginalProjectName)' 不合法：不可包含空白字元。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
     <Error Condition="'$(_ValidChars)' != 'True' or '$(_HasLetter)' != 'True'"
-           Text="專案名稱 '$(_TemplateOriginalName)' 不合法：只允許英文字母、數字、點號 (.)、連字號 (-) 與底線 (_)，且至少包含一個英文字母。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
+           Text="專案名稱 '$(_OriginalProjectName)' 不合法：只允許英文字母、數字、點號 (.)、連字號 (-) 與底線 (_)，且至少包含一個英文字母。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
     <Error Condition="'$(_ValidEnds)' != 'True' or '$(_HasDoubleDot)' == 'True'"
-           Text="專案名稱 '$(_TemplateOriginalName)' 不合法：開頭與結尾必須是英文字母或數字，且不可有連續的點號。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
+           Text="專案名稱 '$(_OriginalProjectName)' 不合法：開頭與結尾必須是英文字母或數字，且不可有連續的點號。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
     <Error Condition="'$(_LengthOk)' != 'true'"
-           Text="專案名稱 '$(_TemplateOriginalName)' 不合法：長度不可超過 45 個字元（目前 $(_TemplateOriginalName.Length) 字元），以免衍生的資料庫與容器名稱超過 63 byte 上限。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
+           Text="專案名稱 '$(_OriginalProjectName)' 不合法：長度不可超過 45 個字元（目前 $(_OriginalProjectName.Length) 字元），以免衍生的資料庫與容器名稱超過 63 byte 上限。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
     <Error Condition="'$(_HasCSharpKeyword)' == 'True'"
-           Text="專案名稱 '$(_TemplateOriginalName)' 不合法：不可包含 C# 保留字（如 class、namespace、default、record 等）。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
+           Text="專案名稱 '$(_OriginalProjectName)' 不合法：不可包含 C# 保留字（如 class、namespace、default、record 等）。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
     <Error Condition="'$(_ConflictsBclOrPkg)' == 'True' or '$(_ConflictsDbPkg)' == 'True'"
-           Text="專案名稱 '$(_TemplateOriginalName)' 不合法：首段名稱 '$(_FirstSegment)' 會與 .NET BCL 或核心套件命名空間衝突。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
+           Text="專案名稱 '$(_OriginalProjectName)' 不合法：首段名稱 '$(_FirstSegment)' 會與 .NET BCL 或核心套件命名空間衝突。合法範例：Acme.Shop、my-app、my_app、Acme.Shop-Api、123App。" />
   </Target>
 </Project>

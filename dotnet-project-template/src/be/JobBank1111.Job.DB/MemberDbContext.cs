@@ -35,11 +35,10 @@ public class MemberDbContext : DbContext
             entity.Property(e => e.CreatedBy).HasMaxLength(50);
             entity.Property(e => e.Email)
                 .HasMaxLength(50)
-                .IsUnicode(false)
+                .IsUnicode(false);
 #if USE_POSTGRES
-                .UseCollation("case_insensitive")
+            entity.Property(e => e.Email).UseCollation("case_insensitive");
 #endif
-                ;
             entity.Property(e => e.Name).HasMaxLength(20);
             entity.Property(e => e.SequenceId).ValueGeneratedOnAdd();
         });
