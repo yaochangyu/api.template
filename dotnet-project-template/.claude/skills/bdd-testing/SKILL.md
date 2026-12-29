@@ -83,13 +83,13 @@ Feature: 會員改名
 | `Given 調用端已準備 Query 參數`、`Given 調用端已準備以下 Query 參數` | 表格 |
 | `Given 調用端已準備 Body 參數(Json)` | 文件字串 |
 | `Given 建立假端點，HttpMethod = "…"，URL = "…"，StatusCode = "…"，ResponseContent =` | 文件字串；外部服務替身 |
-| `When 調用端發送 "METHOD" 請求至 "url"` | 回應本文非空時必須是 JSON 物件 |
+| `When 調用端發送 "METHOD" 請求至 "url"` | 回應本文非空時必須是 JSON 物件；斷言只看最近一次回應（204 之後沒有 JSON 可比） |
 | `Then 預期得到 HttpStatusCode 為 "200"` | |
 | `Then 預期回傳內容為` | 文件字串，整份 JSON 比對 |
-| `Then 預期回傳內容中路徑 "$.x" 的"字串等於" "值"` | 另有 `數值等於`、`布林值等於`、`Json等於`、`時間等於` |
+| `Then 預期回傳內容中路徑 "$.x" 的"字串等於" "值"` | 另有 `數值等於`、`布林值等於`、`Json等於`、`時間等於`；路徑必須存在 |
+| `Then 預期回傳內容沒有 nextPageToken` | 最後一頁用；值為 null 的欄位不會出現在回應 |
+| `Then 預期得到 Header 為` | 表格，欄名是回應標頭（不可重複），只填一列；同名多值以 `,` 串接 |
 | `Then 預期資料庫已存在 Member 資料為` | 表格，比對整張表的資料列 |
-
-`Then 預期得到 Header 為` 目前沒有任何斷言，不要靠它驗證。
 
 ## 環境
 
