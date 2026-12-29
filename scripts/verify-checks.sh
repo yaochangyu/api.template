@@ -481,12 +481,12 @@ EOF
 case_quickstart() {
     step "吃重案例：照 README 啟動驗證 -> quickstart"
     reset_work_dir
-    export COMPOSE_PROJECT_NAME="tpl-5-vq-$$"
-    export SQL_PORT=13333
-    export REDIS_PORT=13379
-    export REDIS_ADMIN_PORT=13380
-    export SEQ_PORT=13341
-    export API_PORT=13327
+    export COMPOSE_PROJECT_NAME="${COMPOSE_PROJECT_NAME:-tpl-5-vq-$$}"
+    export SQL_PORT="${SQL_PORT:-13333}"
+    export REDIS_PORT="${REDIS_PORT:-13379}"
+    export REDIS_ADMIN_PORT="${REDIS_ADMIN_PORT:-13380}"
+    export SEQ_PORT="${SEQ_PORT:-13341}"
+    export API_PORT="${API_PORT:-13327}"
     assert_check_passes "quickstart" "Quickstart 驗證成功"
 }
 
