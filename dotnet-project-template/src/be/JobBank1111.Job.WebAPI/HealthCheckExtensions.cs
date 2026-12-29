@@ -79,7 +79,7 @@ public static class HealthCheckExtensions
             CancellationToken cancellationToken = default)
         {
             await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancellationToken);
-            await dbContext.Database.ExecuteSqlRawAsync("SELECT 1", cancellationToken);
+            await dbContext.Database.ExecuteSqlRawAsync("SELECT 1", cancellationToken).WaitAsync(cancellationToken);
             return HealthCheckResult.Healthy();
         }
     }
