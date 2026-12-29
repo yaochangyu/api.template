@@ -262,7 +262,7 @@ import pathlib, sys
 p = pathlib.Path(sys.argv[1])
 txt = p.read_text(encoding="utf-8")
 assert "task dev" in txt
-p.write_text(txt.replace("task dev", "task broken-dev", 1), encoding="utf-8")
+p.write_text(txt.replace("task dev", "task broken-dev"), encoding="utf-8")
 ' "${WORK_DIR}/README.md"
     git -C "${WORK_DIR}" -c user.name="verify" -c user.email="verify@example.com" commit -am "break quickstart" --quiet --no-gpg-sign
     assert_check_fails "quickstart" "(不一致|quickstart:commands)"
