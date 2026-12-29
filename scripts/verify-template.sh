@@ -334,11 +334,13 @@ check_migrations() {
     step "檢查 local.env.example 連線字串與 Migration 是否齊備 (${out_dir})"
     cp "${out_dir}/env/local.env.example" "${out_dir}/env/local.env"
     (cd "${out_dir}" && timeout 180 dotnet tool restore >/dev/null)
-    run_ef "${out_dir}" dbcontext info --no-build >"${WORK_DIR}/ef.log" 2>&1 || {
+    # 連線字串無法解析時 dbcontext info 仍回傳 0，只在輸出中註明，所以兩者都要檢查
+    if ! run_ef "${out_dir}" dbcontext info --no-build >"${WORK_DIR}/ef.log" 2>&1 \
+        || grep -q "Failed creating connection" "${WORK_DIR}/ef.log"; then
         cat "${WORK_DIR}/ef.log" >&2
         echo "[FAIL] 無法以 env/local.env.example 的連線字串建立 DbContext" >&2
         return 1
-    }
+    fi
     run_ef "${out_dir}" migrations has-pending-model-changes --no-build >"${WORK_DIR}/ef.log" 2>&1 || {
         cat "${WORK_DIR}/ef.log" >&2
         echo "[FAIL] 模型有尚未建立 Migration 的變更" >&2
