@@ -257,6 +257,8 @@ else { "健康檢查失敗"; Get-Content $log -Tail 40 }
 if (-not $api.HasExited) { Stop-Process -Id $api.Id }
 ```
 
+空資料庫第一次套用 Migration 時，EF 會印一筆查 `__EFMigrationsHistory` 失敗的訊息；成敗以指令的結束代碼為準。
+
 完成條件：這次啟動的 API 印出 `Now listening on`、`ready` 與 `live` 都回 `Healthy`，且該行程已停止。
 
 容器：使用者沒說要保留就詢問；要停用 `docker compose --env-file env/local.env down`（不加任何刪除 volume 的參數）。啟動失敗時也只用這個指令收掉本次建立的容器；第 5 節已確認啟動前該名稱底下沒有任何東西。
