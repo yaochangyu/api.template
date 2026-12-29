@@ -4,6 +4,77 @@
 
 .NET WebAPI 開發範本，實踐 **Clean Architecture**、**分層架構** 與 **Result Pattern** 的最佳實踐。
 
+## 🧩 作為 `dotnet new` 範本使用
+
+依選擇的資料庫（`sqlserver` / `postgres`）與 Redis（`true` / `false`）產出乾淨專案；未選用的資料庫套件、Migration、compose 服務與 Redis 程式碼皆不會出現在產出專案中。
+
+> **重要提醒**：本機資料夾安裝為路徑參照，請勿移動或刪除 `~/.cache/api-template`（Windows 為 `$HOME\.cache\api-template`），否則後續執行 `dotnet new` 會失敗（exit `103`）。
+
+### 安裝（最新版）
+
+**macOS / Linux (bash / zsh)**
+```bash
+git clone --depth 1 https://github.com/yaochangyu/api.template.git ~/.cache/api-template && dotnet new install ~/.cache/api-template/dotnet-project-template
+```
+
+**Windows (PowerShell)**
+```powershell
+git clone --depth 1 https://github.com/yaochangyu/api.template.git "$HOME\.cache\api-template"
+dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
+```
+
+### 固定版本（tag 或 commit）
+
+**macOS / Linux (bash / zsh)**
+```bash
+git clone --depth 1 --branch v1.0.0 https://github.com/yaochangyu/api.template.git ~/.cache/api-template && dotnet new install ~/.cache/api-template/dotnet-project-template
+```
+
+**Windows (PowerShell)**
+```powershell
+git clone --depth 1 --branch v1.0.0 https://github.com/yaochangyu/api.template.git "$HOME\.cache\api-template"
+dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
+```
+
+### 產生新專案
+
+```bash
+# 預設（SQL Server + Redis）
+dotnet new api-template -n Acme.Shop-Api
+
+# PostgreSQL 且不使用 Redis
+dotnet new api-template -n Acme.Shop-Api --database postgres --redis false
+```
+
+- `--database`：`sqlserver`（預設）或 `postgres`
+- `--redis`：`true`（預設）或 `false`
+- **專案名稱（`-n`）規則**：僅允許英文字母、數字、`.` 與 `-`，至少包含一個英文字母、長度 ≤ 45 字元、不可含空白或 C# 保留字（如 `class`、`namespace`），且首段不可與 BCL／核心套件衝突（如 `System`、`Microsoft`）。合法範例：`Acme.Shop`、`my-app`、`Acme.Shop-Api`、`123App`。
+
+### 更新
+
+**macOS / Linux (bash / zsh)**
+```bash
+git -C ~/.cache/api-template pull --ff-only && dotnet new install ~/.cache/api-template/dotnet-project-template --force
+```
+
+**Windows (PowerShell)**
+```powershell
+git -C "$HOME\.cache\api-template" pull --ff-only
+dotnet new install "$HOME\.cache\api-template\dotnet-project-template" --force
+```
+
+### 移除
+
+**macOS / Linux (bash / zsh)**
+```bash
+dotnet new uninstall ~/.cache/api-template/dotnet-project-template
+```
+
+**Windows (PowerShell)**
+```powershell
+dotnet new uninstall "$HOME\.cache\api-template\dotnet-project-template"
+```
+
 ## 📋 快速開始
 
 ### 前置需求
@@ -48,6 +119,8 @@
    <!-- quickstart:no-task:end -->
 
    </details>
+
+   > **SQL Server 2022 提醒**：既有本機 SQL Server 2019 volume 升級為 2022 後會被自動升級且不能降回。
 
    > **覆寫埠號**：`docker-compose.yml` 支援以 `SQL_PORT`（預設 `1433`）、`REDIS_PORT`（預設 `6379`）、`REDIS_ADMIN_PORT`（預設 `8006`）、`SEQ_PORT`（預設 `5341`）與 `API_PORT`（預設 `9527`）覆寫對外埠號。修改 `env/local.env` 的埠號時，請一併更新同一檔案相鄰的 `SYS_DATABASE_CONNECTION_STRING`、`SYS_REDIS_URL`、`SYS_SEQ_URL` 與 `ASPNETCORE_URLS`（或直接以 shell 環境變數覆寫，環境變數優先於 `env/local.env`）。
 

@@ -48,8 +48,7 @@
 - **Repository 層**: 資料存取邏輯、EF Core 操作、資料庫查詢封裝
 
 ### 組織方式
-- **方案 A：單一專案結構** — 所有功能層在 `JobBank1111.Job.WebAPI` 內（適合小型團隊）
-- **方案 B：多專案結構** — Controller、Handler、Repository 各自獨立專案（適合大型團隊）
+- **單一專案結構** — 所有功能層在 `JobBank1111.Job.WebAPI` 內
 
 ### 技術堆疊
 - **框架**: ASP.NET Core 10
@@ -76,10 +75,9 @@
 ## 強制詢問情境（必須詢問，不能跳過）
 
 ### 1️⃣ 專案初始化與配置
-- 資料庫類型選擇（SQL Server / PostgreSQL / MySQL）
-- Redis 快取需求（yes / no）
-- 專案結構組織（single-project / multi-project）
-- 是否使用 GitHub 範本
+- 資料庫類型選擇（SQL Server / PostgreSQL）
+- Redis 快取需求（true / false）
+- 是否使用 `dotnet new api-template` 範本
 
 ### 2️⃣ 資料庫相關操作
 - Code First vs Database First 模式

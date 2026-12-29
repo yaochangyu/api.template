@@ -30,10 +30,9 @@ description: 專案初始化與配置技能，負責引導使用者完成新專�
 
 ### 2. 互動式配置引導
 透過結構化問答引導使用者完成配置：
-- 是否使用 GitHub 範本（https://github.com/yaochangyu/api.template）
-- 資料庫類型選擇（SQL Server / PostgreSQL / MySQL）
+- 是否使用 `dotnet new api-template` 範本（https://github.com/yaochangyu/api.template）
+- 資料庫類型選擇（SQL Server / PostgreSQL）
 - Redis 快取需求（是否使用 Redis）
-- 專案結構組織（單一專案 / 多專案）
 
 ### 3. GitHub 範本套用
 如果使用者選擇使用 GitHub 範本：
@@ -114,11 +113,6 @@ graph TD
    - 開源免費
    - 跨平台支援佳
    - 適合 Linux/Docker 環境
-
-3️⃣ MySQL
-   - 開源免費
-   - 廣泛使用
-   - 社群資源豐富
 ```
 
 ### 問題 3：Redis 快取需求
@@ -137,19 +131,7 @@ graph TD
 ```
 
 ### 問題 4：專案結構組織
-```
-請選擇專案結構組織方式：
-
-1️⃣ 單一專案結構（推薦用於小型團隊）
-   - Controller、Handler、Repository 都在 WebAPI 專案內
-   - 編譯快速、部署簡單
-   - 適合：3 人以下團隊、快速開發
-
-2️⃣ 多專案結構（推薦用於大型團隊）
-   - Controller、Handler、Repository 各自獨立專案
-   - 職責清晰分離、便於團隊協作
-   - 適合：大型團隊、明確分工、長期維護
-```
+本範本採用**單一專案結構**（Controller、Handler、Repository 都在 WebAPI 專案內，編譯快速、部署簡單）。
 
 ## 產生的配置檔案範例
 

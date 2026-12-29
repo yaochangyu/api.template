@@ -4,6 +4,77 @@
 
 A comprehensive .NET WebAPI development template implementing **Clean Architecture**, **layered architecture**, and **Result Pattern** best practices.
 
+## 🧩 Use as a `dotnet new` Template
+
+Generate a clean project with your chosen database (`sqlserver` / `postgres`) and Redis option (`true` / `false`). Unselected database packages, migrations, compose services, and Redis code are excluded from the generated output.
+
+> **Important**: Installing from a local folder creates a path reference. Do **not** delete or move `~/.cache/api-template` (`$HOME\.cache\api-template`), or `dotnet new` will fail (exit code `103`).
+
+### Install (latest)
+
+**macOS / Linux (bash / zsh)**
+```bash
+git clone --depth 1 https://github.com/yaochangyu/api.template.git ~/.cache/api-template && dotnet new install ~/.cache/api-template/dotnet-project-template
+```
+
+**Windows (PowerShell)**
+```powershell
+git clone --depth 1 https://github.com/yaochangyu/api.template.git "$HOME\.cache\api-template"
+dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
+```
+
+### Pin a Specific Version (tag or commit)
+
+**macOS / Linux (bash / zsh)**
+```bash
+git clone --depth 1 --branch v1.0.0 https://github.com/yaochangyu/api.template.git ~/.cache/api-template && dotnet new install ~/.cache/api-template/dotnet-project-template
+```
+
+**Windows (PowerShell)**
+```powershell
+git clone --depth 1 --branch v1.0.0 https://github.com/yaochangyu/api.template.git "$HOME\.cache\api-template"
+dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
+```
+
+### Generate a Project
+
+```bash
+# Default (SQL Server + Redis)
+dotnet new api-template -n Acme.Shop-Api
+
+# PostgreSQL without Redis
+dotnet new api-template -n Acme.Shop-Api --database postgres --redis false
+```
+
+- `--database`: `sqlserver` (default) or `postgres`
+- `--redis`: `true` (default) or `false`
+- **Project name (`-n`) rules**: ASCII letters, digits, `.`, and `-` only, at least one letter, max 45 characters, no spaces, no C# keywords (e.g., `class`, `namespace`), and first segment must not conflict with BCL/core packages (e.g., `System`, `Microsoft`). Valid examples: `Acme.Shop`, `my-app`, `Acme.Shop-Api`, `123App`.
+
+### Update
+
+**macOS / Linux (bash / zsh)**
+```bash
+git -C ~/.cache/api-template pull --ff-only && dotnet new install ~/.cache/api-template/dotnet-project-template --force
+```
+
+**Windows (PowerShell)**
+```powershell
+git -C "$HOME\.cache\api-template" pull --ff-only
+dotnet new install "$HOME\.cache\api-template\dotnet-project-template" --force
+```
+
+### Uninstall
+
+**macOS / Linux (bash / zsh)**
+```bash
+dotnet new uninstall ~/.cache/api-template/dotnet-project-template
+```
+
+**Windows (PowerShell)**
+```powershell
+dotnet new uninstall "$HOME\.cache\api-template\dotnet-project-template"
+```
+
 ## 📋 Quick Start
 
 ### Prerequisites
@@ -48,6 +119,8 @@ A comprehensive .NET WebAPI development template implementing **Clean Architectu
    <!-- quickstart:no-task:end -->
 
    </details>
+
+   > **SQL Server 2022 Volume Note**: Upgrading an existing SQL Server 2019 local volume to 2022 upgrades the database files in-place and cannot be downgraded.
 
    > **Port Overrides**: `docker-compose.yml` supports `SQL_PORT` (default `1433`), `REDIS_PORT` (default `6379`), `REDIS_ADMIN_PORT` (default `8006`), `SEQ_PORT` (default `5341`), and `API_PORT` (default `9527`). When changing ports in `env/local.env`, update the adjacent `SYS_DATABASE_CONNECTION_STRING`, `SYS_REDIS_URL`, `SYS_SEQ_URL`, and `ASPNETCORE_URLS` in `env/local.env` together (or override them via shell environment variables, which take precedence over `env/local.env`).
 

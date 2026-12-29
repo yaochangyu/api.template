@@ -15,6 +15,7 @@
 ## 本機與 CI 檢查
 
 於 repo 根目錄執行 `./scripts/check.sh all`（快速檢查用 `./scripts/check.sh fast`），與 `.github/workflows/ci.yml` 共用同一支檢查腳本。
+本範本透過 `dotnet new api-template`（`--database sqlserver|postgres`、`--redis true|false`）產生新專案；在範本原始碼內可直接以 `/p:TemplateDb=postgres`、`/p:TemplateRedis=false` 編譯與測試各組合。
 
 ## ⚠️ 安全性重要提醒（登入驗證）
 
