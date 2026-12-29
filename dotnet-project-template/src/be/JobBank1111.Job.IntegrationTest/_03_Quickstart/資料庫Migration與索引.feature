@@ -29,3 +29,8 @@ Feature: 資料庫 Migration 與索引
         Then 預期得到 HttpStatusCode 為 "409"
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "DuplicateEmail"
         Then 預期資料庫中 Email 為 "yao@9527" 的會員筆數為 1
+
+    Scenario: 存在參照 Member 的外鍵資料表時仍可清除全部測試資料
+        Given 資料庫存在參照 Member 的外鍵子表與資料
+        When 清除全部測試資料
+        Then Member 與外鍵子表皆應清空且不發生錯誤

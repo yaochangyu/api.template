@@ -28,6 +28,13 @@ public class 會員Step : Steps
         // 快取與結構異動不在 BaseStep 的清資料範圍，前後都要還原回 Migration 基準狀態，避免污染其他情境。
         // 先還原資料庫，Redis 連線失敗時資料表才不會停在改名狀態
         await ExecuteSqlAsync("IF OBJECT_ID('Member_Unavailable') IS NOT NULL EXEC sp_rename 'Member_Unavailable', 'Member';");
+        await ExecuteSqlAsync("""
+            IF OBJECT_ID('Member') IS NOT NULL
+            BEGIN
+                IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = 'UX_Member_Name')
+                    DROP INDEX UX_Member_Name ON Member;
+            END
+            """);
         await ExecuteSqlAsync($"""
             IF OBJECT_ID('Member') IS NOT NULL
             BEGIN
@@ -50,6 +57,15 @@ public class 會員Step : Steps
                 ALTER TABLE Member DROP CONSTRAINT {EmailUniqueName};
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = '{EmailUniqueName}')
                 CREATE UNIQUE INDEX {EmailUniqueName} ON Member (Email);
+            """);
+    }
+
+    [Given(@"資料庫的 Member Name 有唯一索引")]
+    public static Task Given資料庫的MemberName有唯一索引()
+    {
+        return ExecuteSqlAsync("""
+            IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = 'UX_Member_Name')
+                CREATE UNIQUE INDEX UX_Member_Name ON Member (Name);
             """);
     }
 

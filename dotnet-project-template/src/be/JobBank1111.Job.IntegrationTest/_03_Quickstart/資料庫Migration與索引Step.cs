@@ -98,4 +98,83 @@ public class 資料庫Migration與索引Step : Steps
 
         count.Should().BeGreaterThanOrEqualTo(1, $"資料表 {tableName} 應有涵蓋 {columnName} 的單欄唯一索引");
     }
+
+    [Given(@"資料庫存在參照 Member 的外鍵子表與資料")]
+    public async Task Given資料庫存在參照Member的外鍵子表與資料()
+    {
+        await using var dbContext = await this.ScenarioContext.GetMemberDbContextFactory().CreateDbContextAsync();
+#if USE_POSTGRES
+        await dbContext.Database.ExecuteSqlRawAsync("""
+            CREATE TABLE IF NOT EXISTS "MemberChild" (
+                "Id" varchar(50) PRIMARY KEY,
+                "MemberId" varchar(50) NOT NULL REFERENCES "Member"("Id")
+            );
+            """);
+        await dbContext.Database.ExecuteSqlRawAsync("""
+            INSERT INTO "Member" ("Id", "Email", "Name", "Age", "CreatedAt", "ChangedAt")
+            VALUES ('fk-parent-1', 'fk@example.com', 'fk', 20, NOW(), NOW());
+            INSERT INTO "MemberChild" ("Id", "MemberId")
+            VALUES ('fk-child-1', 'fk-parent-1');
+            """);
+#else
+        await dbContext.Database.ExecuteSqlRawAsync("""
+            IF OBJECT_ID('dbo.MemberChild', 'U') IS NULL
+            CREATE TABLE dbo.MemberChild (
+                Id varchar(50) NOT NULL PRIMARY KEY,
+                MemberId varchar(50) NOT NULL CONSTRAINT FK_MemberChild_Member FOREIGN KEY REFERENCES dbo.Member(Id)
+            );
+            """);
+        await dbContext.Database.ExecuteSqlRawAsync("""
+            INSERT INTO dbo.Member (Id, Email, Name, Age, CreatedAt, ChangedAt)
+            VALUES ('fk-parent-1', 'fk@example.com', 'fk', 20, SYSUTCDATETIME(), SYSUTCDATETIME());
+            INSERT INTO dbo.MemberChild (Id, MemberId)
+            VALUES ('fk-child-1', 'fk-parent-1');
+            """);
+#endif
+    }
+
+    [When(@"清除全部測試資料")]
+    public async Task When清除全部測試資料()
+    {
+        await using var dbContext = await this.ScenarioContext.GetMemberDbContextFactory().CreateDbContextAsync();
+        try
+        {
+            dbContext.ClearAllData();
+        }
+        catch (Exception ex)
+        {
+            this.ScenarioContext.Set(ex);
+        }
+    }
+
+    [Then(@"Member 與外鍵子表皆應清空且不發生錯誤")]
+    public async Task ThenMember與外鍵子表皆應清空且不發生錯誤()
+    {
+        await using var dbContext = await this.ScenarioContext.GetMemberDbContextFactory().CreateDbContextAsync();
+        try
+        {
+            this.ScenarioContext.TryGetValue<Exception>(out var ex).Should().BeFalse(
+                ex is null ? string.Empty : $"清除資料不應失敗：{ex.Message}");
+
+            (await dbContext.Members.CountAsync()).Should().Be(0);
+#if USE_POSTGRES
+            var childCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"MemberChild\"")
+                .SingleAsync();
+#else
+            var childCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM dbo.MemberChild")
+                .SingleAsync();
+#endif
+            childCount.Should().Be(0);
+        }
+        finally
+        {
+#if USE_POSTGRES
+            await dbContext.Database.ExecuteSqlRawAsync("""DROP TABLE IF EXISTS "MemberChild";""");
+#else
+            await dbContext.Database.ExecuteSqlRawAsync("""IF OBJECT_ID('dbo.MemberChild', 'U') IS NOT NULL DROP TABLE dbo.MemberChild;""");
+#endif
+        }
+    }
 }

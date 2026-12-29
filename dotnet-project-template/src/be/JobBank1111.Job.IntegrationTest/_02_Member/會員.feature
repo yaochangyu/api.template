@@ -228,6 +228,20 @@ Feature: 會員查詢與新增
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
         Then 預期資料庫中 Email 為 "new@example.com" 的會員筆數為 0
 
+    Scenario: 不相關的唯一索引衝突不回報為 Email 重複
+        Given 資料庫的 Member Name 有唯一索引
+        Given 資料庫已存在 Member 資料
+            | Id | Email    | Name      | Age |
+            | 1  | yao@9527 | same-name | 18  |
+        Given 調用端已準備 Body 參數(Json)
+        """
+        { "email": "other@example.com", "name": "same-name", "age": 20 }
+        """
+        When 調用端發送 "POST" 請求至 "api/v2/members"
+        Then 預期得到 HttpStatusCode 為 "500"
+        Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
+        Then 預期資料庫中 Email 為 "other@example.com" 的會員筆數為 0
+
     Scenario Outline: cursor 最後一頁沒有下一頁令牌
         Given 資料庫依序新增 Member 資料
             | Id | Email    | Name | Age |
