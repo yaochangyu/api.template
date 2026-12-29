@@ -602,6 +602,33 @@ template_case("M16-沒有-rg-要失敗", "ripgrep", with_rg=False)
 template_case("M16-有-rg-照常往下跑", "fake-dotnet-reached", with_rg=True)
 
 
+def negated_condition_case(name: str, rc_ok: bool, expect: str, source: str, path: str = "src/A.cs") -> None:
+    """只跑到安裝範本前：通過＝走到假 dotnet，失敗＝檢查先擋下。"""
+    def action(c: Context):
+        repo = c.tmp / "negated"
+        write(repo, {f"dotnet-project-template/{path}": source,
+                     "dotnet-project-template/.template.config/template.json": "{}",
+                     "bin/rg": "#!/bin/sh\nexit 1\n", "bin/dotnet": "#!/bin/sh\necho fake-dotnet-reached >&2\nexit 9\n"})
+        for tool in ("rg", "dotnet"):
+            (repo / "bin" / tool).chmod(0o755)
+        (repo / "scripts").mkdir()
+        shutil.copy(c.scripts / "verify-template.sh", repo / "scripts")
+        env = {"PATH": f"{repo / 'bin'}{os.pathsep}{c.bin}{os.pathsep}{os.environ['PATH']}",
+               "COMPOSE_PROJECT_NAME": "tpl-7-selftest"}
+        code, output = c.run(["bash", repo / "scripts/verify-template.sh", "--fast"], env, timeout=120)
+        if rc_ok:
+            return 0 if "fake-dotnet-reached" in output else 1, output
+        return code, output
+
+    case(name, rc_ok, expect, action)
+
+
+negated_condition_case("M16-if-否定沒加括號要失敗", False, "src/A.cs:1 #if !X", "#if !X\n#endif\n")
+negated_condition_case("M16-elif-否定沒加括號要失敗", False, "src/A.cs:2 #elif !Y", "#if X\n  #elif !Y\n#endif\n")
+negated_condition_case("M16-否定有加括號通過", True, "", "#if (!X)\n#elif (!Y)\n#endif\n")
+negated_condition_case("M16-建置產物不掃", True, "", "#if !X\n#endif\n", "src/obj/A.cs")
+
+
 def ci_case(c: Context):
     text = (c.scripts.parent / ".github/workflows/ci.yml").read_text(encoding="utf-8")
     job = text.split("\n  template-matrix:", 1)[-1]

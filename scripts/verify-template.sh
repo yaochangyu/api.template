@@ -312,6 +312,27 @@ check_guides() {
     PYTHONDONTWRITEBYTECODE=1 timeout 60 python3 "${REPO_ROOT}/scripts/check_guides.py" "${out_dir}" "${db}" "${redis_mode}"
 }
 
+# 範本引擎會判錯沒加括號的 `#if !X`（C# 編譯器正常，只有產出專案會壞）；掃描會隨範本產出的 .cs 原始碼
+check_negated_conditions() {
+    step "檢查 #if / #elif 的否定條件有加括號"
+    python3 - "${TEMPLATE_DIR}" <<'PY'
+import pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1])
+skip = {"bin", "obj", "TestResults", ".scratch", ".template.config", "worktrees"}
+bad = [
+    f"{path.relative_to(root)}:{number} {line.strip()}"
+    for path in sorted(root.rglob("*.cs"))
+    if not path.name.endswith(".feature.cs") and not skip & set(path.relative_to(root).parts)
+    for number, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1)
+    if re.match(r"\s*#\s*(if|elif)\b\s*!", line)
+]
+if bad:
+    print("[FAIL] 沒加括號的否定條件，請寫成 `#if (!X)`：", *bad, sep="\n  ", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
 # 條件區塊剝除後不得留下雙空行或獨立成行的分號（工具產生的檔案除外）
 check_format() {
     python3 - "$1" <<'PY'
@@ -811,6 +832,9 @@ verify_readme_quickstart() {
 WORK_DIR="$(mktemp -d /tmp/verify-template.XXXXXX)"
 HIVE_DIR="${WORK_DIR}/hive"
 mkdir -p "${HIVE_DIR}"
+
+# 放在模式分支之前：--fast 與 CI 跑的完整模式都會執行
+check_negated_conditions
 
 install_template_isolated "${HIVE_DIR}"
 

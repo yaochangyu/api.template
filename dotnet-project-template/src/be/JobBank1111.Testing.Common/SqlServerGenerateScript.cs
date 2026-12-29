@@ -1,4 +1,4 @@
-﻿#if !USE_POSTGRES
+﻿#if (!USE_POSTGRES)
 using Microsoft.Data.SqlClient;
 
 namespace JobBank1111.Testing.Common;

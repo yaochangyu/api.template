@@ -1,4 +1,4 @@
-#if !USE_REDIS
+#if (!USE_REDIS)
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
