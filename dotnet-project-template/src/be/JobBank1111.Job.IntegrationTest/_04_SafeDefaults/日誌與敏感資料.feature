@@ -68,6 +68,22 @@ Feature: 日誌安全與例外記錄規則
         Then 所有記憶體日誌（含例外與屬性）不應包含 "secret-token-9527"
         Then 所有記憶體日誌（含例外與屬性）不應包含 "secret-cookie-9527"
 
+    Scenario: 屬性驗證失敗的日誌不含 Email、姓名與敏感標頭
+        Given 調用端已準備 Header 參數
+            | Authorization            | Cookie                     |
+            | Bearer secret-token-9527 | session=secret-cookie-9527 |
+        Given 調用端已準備 Body 參數(Json)
+        """
+        { "email": "attribute-invalid@example.com", "name": "超過長度限制的機密姓名超過長度限制的機密姓名", "age": 20 }
+        """
+        When 調用端發送 "POST" 請求至 "api/v2/members"
+        Then 預期得到 HttpStatusCode 為 "400"
+        Then 記憶體日誌應包含 Serilog 請求日誌
+        Then 所有記憶體日誌（含例外與屬性）不應包含 "attribute-invalid@example.com"
+        Then 所有記憶體日誌（含例外與屬性）不應包含 "超過長度限制的機密姓名"
+        Then 所有記憶體日誌（含例外與屬性）不應包含 "secret-token-9527"
+        Then 所有記憶體日誌（含例外與屬性）不應包含 "secret-cookie-9527"
+
     # 規則允許記完整未預期例外，本情境驗證請求本文與 SQL 參數不入日誌
     Scenario: 未預期例外只記一次 Error 且日誌不含 Email 與姓名
         Given 附帶日誌的測試伺服器 Uuid 產生器會拋出非預期例外

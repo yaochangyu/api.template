@@ -147,7 +147,7 @@ Feature: 會員查詢與新增
         Then 預期得到 HttpStatusCode 為 "400"
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "ValidationError"
 
-    Scenario: 重複 Email 新增會員回 409
+    Scenario Outline: 重複 Email 新增會員回 409
         Given 資料庫已存在 Member 資料
             | Id         | Email    | Name | Age |
             | member-001 | yao@9527 | yao1 | 18  |
@@ -155,11 +155,16 @@ Feature: 會員查詢與新增
         """
         { "email": "yao@9527", "name": "other", "age": 20 }
         """
-        When 調用端發送 "POST" 請求至 "api/v2/members"
+        When 調用端發送 "POST" 請求至 "api/<Ver>/members"
         Then 預期得到 HttpStatusCode 為 "409"
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "DuplicateEmail"
         Then 預期回傳內容沒有 data
         Then 預期資料庫中 Email 為 "yao@9527" 的會員筆數為 1
+
+        Examples:
+            | Ver |
+            | v1  |
+            | v2  |
 
     # 前提：資料庫定序不分大小寫（測試容器的預設值）
     Scenario: Email 只有大小寫不同也視為重複
@@ -348,6 +353,8 @@ Feature: 會員查詢與新增
             | email @ 後沒有字                    | v2  | { "email": "new@", "name": "new", "age": 20 }                                                |
             | email 含空白                       | v1  | { "email": "a b@example.com", "name": "new", "age": 20 }                                     |
             | email 含空白                       | v2  | { "email": "a b@example.com", "name": "new", "age": 20 }                                     |
+            | email 結尾換行                    | v1  | { "email": "new@example.com\\n", "name": "new", "age": 20 }                                  |
+            | email 結尾換行                    | v2  | { "email": "new@example.com\\n", "name": "new", "age": 20 }                                  |
             | email 含非 ASCII 字元               | v1  | { "email": "王@example.com", "name": "new", "age": 20 }                                       |
             | email 含非 ASCII 字元               | v2  | { "email": "王@example.com", "name": "new", "age": 20 }                                       |
             | email 51 字                      | v1  | { "email": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa@example.com", "name": "new", "age": 20 } |
@@ -409,8 +416,11 @@ Feature: 會員查詢與新增
             | GET    | api/v2/members:cursor |
 
     Scenario: 寫入失敗的錯誤回應不帶出個人資料
-        # Id 超過欄位長度，讓請求通過輸入驗證後才在寫入時失敗
-        Given Uuid 產生器固定回傳 "member-id-longer-than-fifty-characters-000000000000"
+        # 資料庫的唯一鍵錯誤會帶出重複的值，用來確認錯誤原文沒有進到回應
+        Given 資料庫的 Member Name 有唯一索引
+        Given 資料庫已存在 Member 資料
+            | Id | Email    | Name    | Age |
+            | 1  | yao@9527 | 不可外洩的姓名 | 18  |
         Given 調用端已準備 Body 參數(Json)
         """
         { "email": "private@example.com", "name": "不可外洩的姓名", "age": 20 }
