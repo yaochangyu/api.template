@@ -25,7 +25,7 @@ dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
 
 ### 固定版本（commit）
 
-本 repo 沒有 tag，以 commit SHA 固定版本（`git clone --branch` 不接受 SHA）。快取資料夾須尚未存在：
+本 repo 沒有 tag，以 commit SHA 固定版本（`git clone --branch` 不接受 SHA）。快取資料夾須尚未存在（已存在時先移走，否則會停在 `remote origin already exists`）：
 
 **macOS / Linux (bash / zsh)**
 ```bash
@@ -224,7 +224,6 @@ api.template/
 │
 ├── scripts/                          # 本機與 CI 共用的檢查
 ├── CLAUDE.md                         # 在本 repo 工作的規則
-├── tree.md                           # 完整檔案清單
 └── .archive/                         # 已完成的計畫文檔（用於參考）
 ```
 

@@ -596,6 +596,6 @@ graph TD
 - [MCP Server 配置參考](https://docs.github.com/en/copilot/reference/custom-agents-configuration)
 
 ### 專案內範例
-- `.claude/skills/api-development/` - 複雜互動流程範例
-- `.claude/skills/handler/` - 單一職責 Skill 範例
+- `dotnet-project-template/.claude/skills/api-development/` - 複雜互動流程範例
+- `dotnet-project-template/.claude/skills/handler/` - 單一職責 Skill 範例
 - `.claude/agents-workflow-guide.md` - Agent 工作流程設計

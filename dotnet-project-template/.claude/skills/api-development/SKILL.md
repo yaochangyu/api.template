@@ -7,7 +7,7 @@ description: 新增或修改 API 端點時用：API First／Code First 兩種流
 
 ## 流程：全專案擇一
 
-先看 [CLAUDE.md](../../../CLAUDE.md) 的「API 開發方式」。還沒決定就詢問使用者（使用者在本次對話已指定則直接用），再把那一行改成結果，之後不再問。
+先看 [CLAUDE.md](../../../CLAUDE.md) 的「API 開發方式」。還沒決定就詢問使用者（使用者在本次對話已指定則直接用），再把那一行改成結果，之後不再問。改了就在回報中說明已記為全專案決定。
 
 - **API First**：先改 [openapi.yml](../../../doc/openapi.yml)，產生介面後實作。適合要先給呼叫端合約。
 - **Code First**：直接寫 Controller，再手動把端點補進 [openapi.yml](../../../doc/openapi.yml)。

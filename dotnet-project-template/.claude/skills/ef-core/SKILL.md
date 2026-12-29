@@ -21,7 +21,7 @@ description: 使用 EF Core 時用：DbContextFactory、實體與 MemberDbContex
 
 ## DbContextFactory
 
-一律注入 `IDbContextFactory<MemberDbContext>`，每個方法自己建立並 `await using`，不直接注入 DbContext（T1）。
+一律注入 `IDbContextFactory<MemberDbContext>`，每個方法自己建立並 `await using`，不直接注入 DbContext（T1）。背景工作（singleton）不能直接注入 scoped 的 `DbContext`，並行查詢也要各自建立 `DbContext`。
 
 ```csharp
 await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancel);
@@ -48,6 +48,8 @@ public async Task ArchiveAndAddAsync(string oldId, DB.Member replacement,
     await dbContext.SaveChangesAsync(cancel);
 
     await transaction.CommitAsync(cancel);
+
+    await InvalidatePagesAsync(); // 清單內容改了，提交後讓分頁快取失效
 }
 ```
 

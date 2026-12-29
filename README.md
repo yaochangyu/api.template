@@ -25,7 +25,7 @@ dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
 
 ### Pin a Specific Version (commit)
 
-This repository has no tags; pin by commit SHA (`git clone --branch` does not accept a SHA). The cache folder must not exist yet:
+This repository has no tags; pin by commit SHA (`git clone --branch` does not accept a SHA). The cache folder must not exist yet (move an existing one away first, otherwise the command stops at `remote origin already exists`):
 
 **macOS / Linux (bash / zsh)**
 ```bash
@@ -224,7 +224,6 @@ api.template/
 │
 ├── scripts/                          # Checks shared by local runs and CI
 ├── CLAUDE.md                         # Rules for working on this repository
-├── tree.md                           # Complete file listing
 └── .archive/                         # Completed plan documents (for reference)
 ```
 

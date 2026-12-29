@@ -63,7 +63,13 @@ Feature: 會員改名
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "MemberNotFound"
 ```
 
-`@member` 讓快取與資料表結構在情境前後還原，會員相關的功能都要加。更多可執行的寫法見 [飯粒.feature](../../../src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature) 與 [會員.feature](../../../src/be/JobBank1111.Job.IntegrationTest/_02_Member/會員.feature)。
+<!--#if (USE_REDIS)-->
+`@member` 讓快取與資料表結構在情境前後還原，會員相關的功能都要加。
+<!--#else-->
+`@member` 讓資料表結構在情境前後還原（記憶體快取隨測試伺服器重建），會員相關的功能都要加。
+<!--#endif-->
+
+更多可執行的寫法見 [飯粒.feature](../../../src/be/JobBank1111.Job.IntegrationTest/_01_Demo/飯粒.feature) 與 [會員.feature](../../../src/be/JobBank1111.Job.IntegrationTest/_02_Member/會員.feature)。
 
 ## 通用步驟
 

@@ -67,12 +67,12 @@ else { "目的地可用" }
 ```bash
 REPO="${API_TEMPLATE_REPO:-https://github.com/yaochangyu/api.template.git}"
 CACHE="${API_TEMPLATE_DIR:-$HOME/.cache/api-template}"
-norm() { printf '%s' "$1" | sed -E 's#^(ssh://)?git@([^:/]+)[:/]#https://\2/#; s#/+$##; s#\.git$##'; }
+norm() { sed -E 's#^(ssh://)?git@([^:/]+)[:/]#https://\2/#; s#/+$##; s#\.git$##'; }
 echo "範本來源: $REPO"; echo "快取: $CACHE"
 if [ -z "$(ls -A "$CACHE" 2>/dev/null)" ]; then
   git clone --depth 1 "$REPO" "$CACHE"
 elif [ "$(git -C "$CACHE" rev-parse --show-toplevel 2>/dev/null)" != "$(cd "$CACHE" 2>/dev/null && pwd -P)" ] ||
-     [ "$(norm "$(git -C "$CACHE" remote get-url origin 2>/dev/null)")" != "$(norm "$REPO")" ]; then
+     [ "$(git -C "$CACHE" remote get-url origin 2>/dev/null | norm)" != "$(printf '%s' "$REPO" | norm)" ]; then
   echo "停下：$CACHE 不是這個範本的 clone"; false
 elif git -C "$CACHE" symbolic-ref -q HEAD >/dev/null; then
   git -C "$CACHE" pull --ff-only
@@ -93,7 +93,7 @@ esac
 ```powershell
 $Repo = if ($env:API_TEMPLATE_REPO) { $env:API_TEMPLATE_REPO } else { "https://github.com/yaochangyu/api.template.git" }
 $Cache = if ($env:API_TEMPLATE_DIR) { $env:API_TEMPLATE_DIR } else { Join-Path $HOME ".cache/api-template" }
-function Norm($u) { "$u" -replace '^(ssh://)?git@([^:/]+)[:/]', 'https://$2/' -replace '/+$', '' -replace '\.git$', '' }
+function Norm($u) { "$u" -replace '^(ssh://)?git@(?<h>[^:/]+)[:/]', 'https://${h}/' -replace '/+$', '' -replace '\.git$', '' }
 "範本來源: $Repo"; "快取: $Cache"
 $ok = $true
 if (-not (Test-Path -LiteralPath $Cache) -or -not (Get-ChildItem -LiteralPath $Cache -Force)) {
@@ -157,7 +157,7 @@ unset SYS_DATABASE_CONNECTION_STRING SYS_REDIS_URL SYS_SEQ_URL ASPNETCORE_URLS A
 建立設定檔後檢查埠號與 compose 專案名稱：
 
 ```bash
-cd "<目的資料夾>"
+cd "<目的資料夾>" || exit
 [ -f env/local.env ] || cp env/local.env.example env/local.env
 for p in $(sed -n 's/^[A-Z_]*_PORT=//p' env/local.env); do
   bash -c "exec 3<>/dev/tcp/127.0.0.1/$p" 2>/dev/null && echo "占用: $p"
@@ -169,7 +169,7 @@ docker volume ls -q --filter "label=com.docker.compose.project=$N"
 ```
 
 ```powershell
-Set-Location "<目的資料夾>"
+Set-Location "<目的資料夾>" -ErrorAction Stop
 if (-not (Test-Path env/local.env)) { Copy-Item env/local.env.example env/local.env }
 Select-String -Path env/local.env -Pattern '^[A-Z_]*_PORT=(\d+)' | ForEach-Object {
     $p = $_.Matches[0].Groups[1].Value
@@ -204,16 +204,16 @@ dotnet test src/be/<名稱>.Job.IntegrationTest --no-build
 先放第 5 節的清除指令，再執行（`up` 失敗就不往下做）：
 
 ```bash
-cd "<目的資料夾>"
+cd "<目的資料夾>" || exit
 docker compose --env-file env/local.env up -d --wait &&
 (cd src/be/<名稱>.Job.DB && dotnet tool run dotnet-ef database update --context MemberDbContext) &&
 {
   PORT="$(sed -n 's/^API_PORT=//p' env/local.env)"
   LOG="$(mktemp)"
-  ROOT="$PWD"; cd src/be/<名稱>.Job.WebAPI
+  ROOT="$PWD"; cd src/be/<名稱>.Job.WebAPI || exit
   nohup dotnet bin/Debug/net10.0/<名稱>.Job.WebAPI.dll --local >"$LOG" 2>&1 &
   API_PID=$!
-  ready=
+  ready= ok=
   for i in $(seq 60); do
     kill -0 "$API_PID" 2>/dev/null || break
     grep -q 'Now listening on' "$LOG" &&
@@ -222,17 +222,20 @@ docker compose --env-file env/local.env up -d --wait &&
   done
   echo
   if [ -n "$ready" ] && curl -fsS --max-time 3 "http://localhost:$PORT/health/live"; then
-    echo; echo "健康檢查通過"
+    ok=1; echo; echo "健康檢查通過"
   else
     echo "健康檢查失敗"; tail -n 40 "$LOG"
   fi
   kill "$API_PID" 2>/dev/null
+  wait "$API_PID" 2>/dev/null
+  if kill -0 "$API_PID" 2>/dev/null; then echo "API 仍在執行: $API_PID"; else echo "API 已停止"; fi
+  if [ -n "$ok" ]; then rm -f "$LOG"; else echo "日誌: $LOG"; fi
   cd "$ROOT"
 }
 ```
 
 ```powershell
-Set-Location "<目的資料夾>"
+Set-Location "<目的資料夾>" -ErrorAction Stop
 docker compose --env-file env/local.env up -d --wait
 if ($LASTEXITCODE -ne 0) { throw "容器啟動失敗" }
 Push-Location src/be/<名稱>.Job.DB
@@ -252,14 +255,19 @@ foreach ($i in 1..60) {
     }
     Start-Sleep 1
 }
-if ($ready) { Invoke-RestMethod "http://localhost:$port/health/live" -TimeoutSec 3; "健康檢查通過" }
+$ok = $false
+if ($ready) { try { Invoke-RestMethod "http://localhost:$port/health/live" -TimeoutSec 3; $ok = $true } catch { "$_" } }
+if ($ok) { "健康檢查通過" }
 else { "健康檢查失敗"; Get-Content $log -Tail 40 }
 if (-not $api.HasExited) { Stop-Process -Id $api.Id }
+Wait-Process -Id $api.Id -Timeout 30 -ErrorAction SilentlyContinue
+if ($api.HasExited) { "API 已停止" } else { "API 仍在執行: $($api.Id)" }
+if ($ok) { Remove-Item -LiteralPath $log } else { "日誌: $log" }
 ```
 
 空資料庫第一次套用 Migration 時，EF 會印一筆查 `__EFMigrationsHistory` 失敗的訊息；成敗以指令的結束代碼為準。
 
-完成條件：這次啟動的 API 印出 `Now listening on`、`ready` 與 `live` 都回 `Healthy`，且該行程已停止。
+完成條件：這次啟動的 API 印出 `Now listening on`、`ready` 與 `live` 都回 `Healthy`，且最後印出「API 已停止」。
 
 容器：使用者沒說要保留就詢問；要停用 `docker compose --env-file env/local.env down`（不加任何刪除 volume 的參數）。啟動失敗時也只用這個指令收掉本次建立的容器；第 5 節已確認啟動前該名稱底下沒有任何東西。
 

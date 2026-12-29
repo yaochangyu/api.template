@@ -18,6 +18,8 @@ task ef-database-update
 (cd src/be/JobBank1111.Job.DB && dotnet tool run dotnet-ef database update --context MemberDbContext)
 ```
 
+套用或回滾到指定的 Migration：在上面的 `database update` 後面加 Migration 名稱（`0` 代表全部回滾）。
+
 環境變數 `SYS_DATABASE_CONNECTION_STRING` 優先於 `env/local.env`。執行 `database update` 前確認它指向哪個資料庫。
 
 <!--#if (USE_POSTGRES)-->
@@ -31,6 +33,7 @@ task ef-database-update
 - 看 `Up()`／`Down()` 是否只含預期的變更；`Down()` 還原不了時寫註解。
 - 三個檔案（Migration、Designer、ModelSnapshot）一起提交。
 - 已合併的 Migration 不改；改錯就另建一個。還沒套用、也沒合併的可用 `dotnet tool run dotnet-ef migrations remove` 移除。
+- 多個分支的 Migration 衝突：刪掉本分支尚未合併的 Migration，`ModelSnapshot` 改採主分支版本，再重新 `migrations add`；已合併的不動。
 - 整合測試啟動時以 `MigrateAsync` 套用（[DbContextExtensions.cs](../../../../src/be/JobBank1111.Job.IntegrationTest/DbContextExtensions.cs)），跑一次即可驗證。
 
 ## 既有資料表的變更
