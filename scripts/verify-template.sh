@@ -490,6 +490,28 @@ check_project_paths_and_env() {
         return 1
     fi
 
+    # README 要求連線字串與網址的埠號和同檔的 *_PORT 一致
+    python3 - "${env_file}" <<'PY'
+import pathlib, re, sys
+
+text = pathlib.Path(sys.argv[1]).read_text(encoding="utf-8-sig")
+values = dict(re.findall(r"^([A-Z_]+)=(.*?)\r?$", text, re.M))
+pairs = [
+    ("SQL_PORT", "SYS_DATABASE_CONNECTION_STRING", r"Server=localhost,(\d+);"),
+    ("POSTGRES_PORT", "SYS_DATABASE_CONNECTION_STRING", r";Port=(\d+);"),
+    ("REDIS_PORT", "SYS_REDIS_URL", r"localhost:(\d+)"),
+    ("SEQ_PORT", "SYS_SEQ_URL", r"localhost:(\d+)"),
+    ("API_PORT", "ASPNETCORE_URLS", r"localhost:(\d+)"),
+]
+for port_key, url_key, pattern in pairs:
+    if port_key not in values:
+        continue
+    match = re.search(pattern, values.get(url_key, ""))
+    if not match or match.group(1) != values[port_key]:
+        print(f"[FAIL] {url_key} 的埠號與 {port_key}={values[port_key]} 不一致", file=sys.stderr)
+        sys.exit(1)
+PY
+
     python3 - "${out_dir}" <<'PY'
 import pathlib, re, sys
 
