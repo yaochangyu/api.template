@@ -8,7 +8,8 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 TEMPLATE_DIR="${REPO_ROOT}/dotnet-project-template"
-WAIT_QUIET_SCRIPT="/tmp/claude-1000/s/721774686960/scratchpad/review-0727/wait-quiet.sh"
+# 選用：啟停容器前先執行的等待腳本（例如本機有其他吃資源的測試時），未設定時略過
+WAIT_QUIET_SCRIPT="${WAIT_QUIET_SCRIPT:-}"
 
 MODE="full"
 DB_CHOICE=""
@@ -110,8 +111,8 @@ step() {
 }
 
 run_wait_quiet() {
-    if [[ -x "${WAIT_QUIET_SCRIPT}" ]]; then
-        timeout 60 "${WAIT_QUIET_SCRIPT}"
+    if [[ -n "${WAIT_QUIET_SCRIPT}" ]]; then
+        timeout 960 "${WAIT_QUIET_SCRIPT}"
     fi
 }
 
@@ -218,9 +219,29 @@ check_no_residue() {
     fi
 
     # 3. 不含不該帶的檔案與目錄
-    for forbidden in ".archive" "health-check" "tree.md" ".scratch" ".template.config" "env/local.env" ".github" "scripts" ".claude"; do
+    for forbidden in ".archive" "health-check" "tree.md" ".scratch" ".template.config" "env/local.env" ".github" "scripts" ".claude" ".mcp.json" "env/.template-config.json"; do
         if [[ -e "${out_dir}/${forbidden}" ]]; then
             echo "[FAIL] 產出專案不應包含 ${forbidden}" >&2
+            return 1
+        fi
+    done
+
+    if find "${out_dir}" -name '*.feature.cs' | grep -q .; then
+        echo "[FAIL] 產出專案不應包含建置產生的 *.feature.cs" >&2
+        return 1
+    fi
+    if rg_scan -n "本範本|This template|TplOriginalName" "${out_dir}" >/dev/null 2>&1; then
+        echo "[FAIL] 產出檔案仍以範本自稱或殘留佔位字串" >&2
+        rg_scan -n "本範本|This template|TplOriginalName" "${out_dir}" >&2
+        return 1
+    fi
+    check_format "${out_dir}"
+
+    local title
+    for readme in README.md README.zh-TW.md; do
+        title="$(head -n 1 "${out_dir}/${readme}")"
+        if [[ "${title}" != "# ${proj_name}" ]]; then
+            echo "[FAIL] ${readme} 標題應為原始專案名稱 '${proj_name}'，實際: ${title}" >&2
             return 1
         fi
     done
@@ -231,9 +252,9 @@ check_no_residue() {
             echo "[FAIL] sqlserver 組合不應包含 Migrations/Postgres" >&2
             return 1
         fi
-        if rg_scan -i -n "Npgsql|Testcontainers\.PostgreSql|UseNpgsql|IsNpgsql|PostgresException|NpgsqlGenerateScript|postgres|pg_indexes|pg_constraint|timestamptz|case_insensitive" "${out_dir}" >/dev/null 2>&1; then
+        if rg_scan -i -n "Npgsql|Testcontainers\.PostgreSql|UseNpgsql|IsNpgsql|PostgresException|NpgsqlGenerateScript|postgres|pg_indexes|pg_constraint|timestamptz|case_insensitive|npgsql" "${out_dir}" >/dev/null 2>&1; then
             echo "[FAIL] sqlserver 組合仍含 PostgreSQL 殘留" >&2
-            rg_scan -i -n "Npgsql|Testcontainers\.PostgreSql|UseNpgsql|IsNpgsql|PostgresException|NpgsqlGenerateScript|postgres|pg_indexes|pg_constraint|timestamptz|case_insensitive" "${out_dir}" | head -n 20 >&2
+            rg_scan -i -n "Npgsql|Testcontainers\.PostgreSql|UseNpgsql|IsNpgsql|PostgresException|NpgsqlGenerateScript|postgres|pg_indexes|pg_constraint|timestamptz|case_insensitive|npgsql" "${out_dir}" | head -n 20 >&2
             return 1
         fi
         if grep -qE '^\s*postgres:' "${out_dir}/docker-compose.yml" 2>/dev/null; then
@@ -245,9 +266,9 @@ check_no_residue() {
             echo "[FAIL] postgres 組合不應包含 Migrations/SqlServer" >&2
             return 1
         fi
-        if rg_scan -i -n "EntityFrameworkCore\.SqlServer|Microsoft\.Data\.SqlClient|Testcontainers\.MsSql|UseSqlServer|IsSqlServer|SqlException|SqlServerGenerateScript|mssql|sqlserver|sp_rename|sys\.indexes|DBCC CHECKIDENT|TrustServerCertificate" "${out_dir}" >/dev/null 2>&1; then
+        if rg_scan -i -n "EntityFrameworkCore\.SqlServer|Microsoft\.Data\.SqlClient|Testcontainers\.MsSql|UseSqlServer|IsSqlServer|SqlException|SqlServerGenerateScript|mssql|sqlserver|sp_rename|sys\.indexes|DBCC CHECKIDENT|TrustServerCertificate|SQL\s*Server" "${out_dir}" >/dev/null 2>&1; then
             echo "[FAIL] postgres 組合仍含 SQL Server 殘留" >&2
-            rg_scan -i -n "EntityFrameworkCore\.SqlServer|Microsoft\.Data\.SqlClient|Testcontainers\.MsSql|UseSqlServer|IsSqlServer|SqlException|SqlServerGenerateScript|mssql|sqlserver|sp_rename|sys\.indexes|DBCC CHECKIDENT|TrustServerCertificate" "${out_dir}" | head -n 20 >&2
+            rg_scan -i -n "EntityFrameworkCore\.SqlServer|Microsoft\.Data\.SqlClient|Testcontainers\.MsSql|UseSqlServer|IsSqlServer|SqlException|SqlServerGenerateScript|mssql|sqlserver|sp_rename|sys\.indexes|DBCC CHECKIDENT|TrustServerCertificate|SQL\s*Server" "${out_dir}" | head -n 20 >&2
             return 1
         fi
         if grep -qE '^\s*mssql:' "${out_dir}/docker-compose.yml" 2>/dev/null; then
@@ -258,9 +279,9 @@ check_no_residue() {
 
     # 5. 不含未選 Redis 殘留
     if [[ "${redis_mode}" == "no-redis" ]]; then
-        if rg_scan -i -n "StackExchangeRedis|StackExchange\.Redis|Testcontainers\.Redis|RedisCacheProvider|CacheProviderRedisTest|SYS_REDIS_URL|RedisHealthCheck|AddStackExchangeRedisCache|redis-cli|redis-start|redis-admin|CacheProviderType|FLUSHDB" "${out_dir}" >/dev/null 2>&1; then
+        if rg_scan -i -n "StackExchangeRedis|StackExchange\.Redis|Testcontainers\.Redis|RedisCacheProvider|CacheProviderRedisTest|SYS_REDIS_URL|RedisHealthCheck|AddStackExchangeRedisCache|redis-cli|redis-start|redis-admin|CacheProviderType|FLUSHDB|useRedis|redis" "${out_dir}" >/dev/null 2>&1; then
             echo "[FAIL] no-redis 組合仍含 Redis 殘留" >&2
-            rg_scan -i -n "StackExchangeRedis|StackExchange\.Redis|Testcontainers\.Redis|RedisCacheProvider|CacheProviderRedisTest|SYS_REDIS_URL|RedisHealthCheck|AddStackExchangeRedisCache|redis-cli|redis-start|redis-admin|CacheProviderType|FLUSHDB" "${out_dir}" | head -n 20 >&2
+            rg_scan -i -n "StackExchangeRedis|StackExchange\.Redis|Testcontainers\.Redis|RedisCacheProvider|CacheProviderRedisTest|SYS_REDIS_URL|RedisHealthCheck|AddStackExchangeRedisCache|redis-cli|redis-start|redis-admin|CacheProviderType|FLUSHDB|useRedis|redis" "${out_dir}" | head -n 20 >&2
             return 1
         fi
         if grep -qE '^\s*(redis|redis-admin):' "${out_dir}/docker-compose.yml" 2>/dev/null; then
@@ -268,6 +289,179 @@ check_no_residue() {
             return 1
         fi
     fi
+}
+
+# 條件區塊剝除後不得留下雙空行或獨立成行的分號（工具產生的檔案除外）
+check_format() {
+    python3 - "$1" <<'PY'
+import pathlib, re, sys
+
+root = pathlib.Path(sys.argv[1])
+skip = {"bin", "obj", "TestResults", "AutoGenerated", "Migrations"}
+suffixes = {".cs", ".csproj", ".props", ".md", ".yml", ".yaml", ".json", ".example", ".feature"}
+bad = []
+for path in sorted(root.rglob("*")):
+    if not path.is_file() or path.suffix not in suffixes or skip & set(path.relative_to(root).parts):
+        continue
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    for number, line in enumerate(lines, 1):
+        if number > 1 and not line.strip() and not lines[number - 2].strip():
+            bad.append(f"{path.relative_to(root)}:{number} 雙空行")
+        if re.fullmatch(r"\s*;\s*", line):
+            bad.append(f"{path.relative_to(root)}:{number} 獨立分號")
+if bad:
+    print("[FAIL] 產出檔案格式問題：", *bad, sep="\n  ", file=sys.stderr)
+    sys.exit(1)
+PY
+}
+
+db_project_dir() {
+    find "$1/src/be" -maxdepth 1 -type d -name '*.Job.DB' | head -n 1
+}
+
+run_ef() {
+    local out_dir="$1"
+    shift
+    (
+        cd "$(db_project_dir "${out_dir}")"
+        env -u SYS_DATABASE_CONNECTION_STRING timeout 180 dotnet tool run dotnet-ef "$@" --context MemberDbContext
+    )
+}
+
+# 連線字串直接取自產出專案的 env/local.env.example，格式錯誤在此即失敗
+check_migrations() {
+    local out_dir="$1"
+    step "檢查 local.env.example 連線字串與 Migration 是否齊備 (${out_dir})"
+    cp "${out_dir}/env/local.env.example" "${out_dir}/env/local.env"
+    (cd "${out_dir}" && timeout 180 dotnet tool restore >/dev/null)
+    run_ef "${out_dir}" dbcontext info --no-build >"${WORK_DIR}/ef.log" 2>&1 || {
+        cat "${WORK_DIR}/ef.log" >&2
+        echo "[FAIL] 無法以 env/local.env.example 的連線字串建立 DbContext" >&2
+        return 1
+    }
+    run_ef "${out_dir}" migrations has-pending-model-changes --no-build >"${WORK_DIR}/ef.log" 2>&1 || {
+        cat "${WORK_DIR}/ef.log" >&2
+        echo "[FAIL] 模型有尚未建立 Migration 的變更" >&2
+        return 1
+    }
+    if grep -q "is older than that of the runtime" "${WORK_DIR}/ef.log"; then
+        echo "[FAIL] dotnet-ef 工具版本落後於執行期 EF Core" >&2
+        return 1
+    fi
+    rm -f "${out_dir}/env/local.env"
+}
+
+# 照產出 README 的指令新增欄位與 Migration（在副本上執行，不影響原產出）
+check_documented_migration() {
+    local source_dir="$1"
+    local db="$2"
+    local apply="$3"
+    local out_dir="${WORK_DIR}/migration-${db}-${RANDOM}"
+    local provider="SqlServer"
+    [[ "${db}" == "postgres" ]] && provider="Postgres"
+
+    step "依產出 README 新增欄位與 Migration (${db})"
+    cp -r "${source_dir}" "${out_dir}"
+    [[ -f "${out_dir}/env/local.env" ]] || cp "${out_dir}/env/local.env.example" "${out_dir}/env/local.env"
+
+    local entity
+    entity="$(find "${out_dir}/src/be" -path '*.Job.DB/Entities/Member.cs' | head -n 1)"
+    python3 - "${entity}" <<'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+text = path.read_text(encoding="utf-8-sig")
+head, _, tail = text.rpartition("}")
+path.write_text(head + "    public string? Phone { get; set; }\n}" + tail, encoding="utf-8")
+PY
+
+    local block
+    block="$(extract_marked_block "${out_dir}/README.md" "migration:add")" || {
+        echo "[FAIL] 產出專案 README 缺少 migration:add 標記區塊" >&2
+        return 1
+    }
+    if [[ "${apply}" != "apply" ]]; then
+        block="$(grep -v 'database update' <<<"${block}")"
+    fi
+    (
+        cd "${out_dir}"
+        unset SYS_DATABASE_CONNECTION_STRING
+        timeout 300 bash -euo pipefail -c "${block}"
+    )
+    if ! find "$(db_project_dir "${out_dir}")/Migrations/${provider}" -name '*_AddMemberPhone.cs' | grep -q .; then
+        echo "[FAIL] 新的 Migration 未產生於 Migrations/${provider}" >&2
+        return 1
+    fi
+    run_ef "${out_dir}" migrations has-pending-model-changes
+}
+
+build_must_reject() {
+    local name="$1"
+    local db="$2"
+    local redis_mode="$3"
+    local out_dir="${WORK_DIR}/bad-${RANDOM}${RANDOM}"
+    local redis_flag="true"
+    [[ "${redis_mode}" == "no-redis" ]] && redis_flag="false"
+
+    step "不合法名稱須被攔截: '${name}'"
+    timeout 60 dotnet new api-template --name="${name}" --database "${db}" --redis "${redis_flag}" \
+        -o "${out_dir}" --debug:custom-hive "${HIVE_DIR}" >/dev/null
+    local sln
+    sln="$(find "${out_dir}/src/be" -maxdepth 1 -name '*.sln' | head -n 1)"
+    local log="${WORK_DIR}/bad.log"
+    if timeout 180 dotnet build "${sln}" >"${log}" 2>&1; then
+        echo "[FAIL] 不合法名稱 '${name}' 竟然編譯成功" >&2
+        return 1
+    fi
+    if ! grep -q "專案名稱.*不合法.*合法範例" "${log}"; then
+        grep -E "error" "${log}" | head -n 10 >&2 || true
+        echo "[FAIL] '${name}' 未出現自訂的名稱錯誤訊息" >&2
+        return 1
+    fi
+    if grep -q "error CS" "${log}"; then
+        echo "[FAIL] '${name}' 出現編譯器錯誤" >&2
+        return 1
+    fi
+}
+
+# 使用者日後自行新增的專案不受名稱檢查影響
+check_user_projects() {
+    local out_dir="$1"
+    step "使用者自建專案可正常編譯"
+    local name
+    for name in my_worker my_custom.Infrastructure; do
+        mkdir -p "${out_dir}/src/be/${name}"
+        printf '%s\n' '<Project Sdk="Microsoft.NET.Sdk">' \
+            '  <PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup>' \
+            '</Project>' >"${out_dir}/src/be/${name}/${name}.csproj"
+        timeout 180 dotnet build "${out_dir}/src/be/${name}/${name}.csproj" -warnaserror
+    done
+}
+
+check_vulnerabilities() {
+    local out_dir="$1"
+    step "產出專案套件漏洞掃描"
+    local sln
+    sln="$(find "${out_dir}/src/be" -maxdepth 1 -name '*.sln' | head -n 1)"
+    timeout 180 dotnet list "${sln}" package --vulnerable --include-transitive --format json >"${WORK_DIR}/vuln.json"
+    python3 - "${WORK_DIR}/vuln.json" <<'PY'
+import json, sys
+data = json.load(open(sys.argv[1], encoding="utf-8"))
+if data.get("problems") or not data.get("sources") or not data.get("projects"):
+    print(f"[FAIL] 漏洞查詢不完整: {data.get('problems')}", file=sys.stderr)
+    sys.exit(1)
+hits = [
+    f"{p.get('id')} {p.get('resolvedVersion')}"
+    for project in data["projects"]
+    for framework in project.get("frameworks") or []
+    for section in ("topLevelPackages", "transitivePackages")
+    for p in framework.get(section) or []
+    for v in p.get("vulnerabilities") or []
+    if (v.get("severity") or "").lower() in ("high", "critical")
+]
+if hits:
+    print("[FAIL] High / Critical 漏洞:", *sorted(set(hits)), sep="\n  ", file=sys.stderr)
+    sys.exit(1)
+PY
 }
 
 check_project_paths_and_env() {
@@ -424,8 +618,15 @@ extract_marked_block() {
 
 verify_compose_health() {
     local out_dir="$1"
-    local cid status
-    for cid in $(cd "${out_dir}" && docker compose -p "${COMPOSE_PROJECT_NAME}" ps -q); do
+    local cid status expected
+    local -a cids
+    expected="$(cd "${out_dir}" && docker compose --env-file env/local.env config --services | wc -l)"
+    mapfile -t cids < <(cd "${out_dir}" && docker compose -p "${COMPOSE_PROJECT_NAME}" ps -q)
+    if [[ "${expected}" -le 0 ]] || [[ "${#cids[@]}" -ne "${expected}" ]]; then
+        echo "[FAIL] Compose 容器數 ${#cids[@]} 與服務數 ${expected} 不符" >&2
+        return 1
+    fi
+    for cid in "${cids[@]}"; do
         status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${cid}")"
         if [[ "${status}" != "healthy" ]] && [[ "${status}" != "running" ]]; then
             echo "[FAIL] Compose 容器 ${cid:0:12} 狀態異常: ${status}" >&2
@@ -438,8 +639,6 @@ verify_readme_quickstart() {
     local out_dir="$1"
     local db="$2"
     local redis_mode="$3"
-    local db_name_lower="acme_shop_api"
-
     step "依產出專案 README 啟動並驗證健康檢查與會員 CRUD (${db}, ${redis_mode})"
     ACTIVE_PROJECT_DIR="${out_dir}"
 
@@ -470,18 +669,21 @@ verify_readme_quickstart() {
         return 1
     }
 
-    if [[ "${db}" == "sqlserver" ]]; then
-        export SYS_DATABASE_CONNECTION_STRING="Server=localhost,${SQL_PORT};Database=${db_name_lower};User Id=SA;Password=pass@w0rd1~;TrustServerCertificate=True"
-    else
-        export SYS_DATABASE_CONNECTION_STRING="Host=localhost;Port=${POSTGRES_PORT};Database=${db_name_lower};Username=postgres;Password=postgres"
-    fi
-    if [[ "${redis_mode}" == "redis" ]]; then
-        export SYS_REDIS_URL="localhost:${REDIS_PORT}"
-    else
-        unset SYS_REDIS_URL || true
-    fi
-    export SYS_SEQ_URL="http://localhost:${SEQ_PORT}"
-    export ASPNETCORE_URLS="http://127.0.0.1:${API_PORT}"
+    # 只改產出專案 env/local.env 的埠號，連線字串格式沿用 local.env.example
+    cp "${out_dir}/env/local.env.example" "${out_dir}/env/local.env"
+    sed -i \
+        -e "s/^SQL_PORT=.*/SQL_PORT=${SQL_PORT}/" \
+        -e "s/^POSTGRES_PORT=.*/POSTGRES_PORT=${POSTGRES_PORT}/" \
+        -e "s/^REDIS_PORT=.*/REDIS_PORT=${REDIS_PORT}/" \
+        -e "s/^REDIS_ADMIN_PORT=.*/REDIS_ADMIN_PORT=${REDIS_ADMIN_PORT}/" \
+        -e "s/^SEQ_PORT=.*/SEQ_PORT=${SEQ_PORT}/" \
+        -e "s/^API_PORT=.*/API_PORT=${API_PORT}/" \
+        -e "s/localhost,1433;/localhost,${SQL_PORT};/" \
+        -e "s/;Port=5432;/;Port=${POSTGRES_PORT};/" \
+        -e "s/localhost:6379/localhost:${REDIS_PORT}/" \
+        -e "s/localhost:5341/localhost:${SEQ_PORT}/" \
+        -e "s/localhost:9527/127.0.0.1:${API_PORT}/" \
+        "${out_dir}/env/local.env"
 
     local run_script="${WORK_DIR}/run-readme.sh"
     printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "${cmd_block}" >"${run_script}"
@@ -491,6 +693,7 @@ verify_readme_quickstart() {
     COMPOSE_STARTED=1
     (
         cd "${out_dir}"
+        unset SYS_DATABASE_CONNECTION_STRING SYS_REDIS_URL SYS_SEQ_URL ASPNETCORE_URLS
         setsid bash "${run_script}" >"${WORK_DIR}/api.log" 2>&1 &
         echo $! >"${WORK_DIR}/api.pid"
     )
@@ -582,16 +785,26 @@ if [[ "${MODE}" == "fast" ]]; then
         check_no_residue "${out_dir}" "${db}" "${redis_mode}" "Acme.Shop-Api"
         check_project_paths_and_env "${out_dir}" "Acme.Shop-Api"
         build_zero_warnings "${out_dir}"
+        check_migrations "${out_dir}"
+        check_documented_migration "${out_dir}" "${db}" "add-only"
+    done
+
+    bad_db="${DB_CHOICE:-sqlserver}"
+    bad_redis="${REDIS_CHOICE:-redis}"
+    for bad_name in "class" "System" "我的專案" "My App" "Acme.class.Shop" "Acme..Shop" \
+        "Acme-" "ThisProjectNameIsWayTooLongAndExceedsFortyFiveCharacters"; do
+        build_must_reject "${bad_name}" "${bad_db}" "${bad_redis}"
     done
 
     # 快速模式額外驗證各種專案名稱（點號、連字號、數字開頭）
-    for proj_name in "Acme.Shop" "my-app" "123App"; do
+    for proj_name in "Acme.Shop" "my-app" "123App" "my_app"; do
         out_dir="${WORK_DIR}/name-${proj_name}"
         generate_project "${HIVE_DIR}" "${proj_name}" "${DB_CHOICE:-sqlserver}" "${REDIS_CHOICE:-redis}" "${out_dir}"
         check_no_residue "${out_dir}" "${DB_CHOICE:-sqlserver}" "${REDIS_CHOICE:-redis}" "${proj_name}"
         check_project_paths_and_env "${out_dir}" "${proj_name}"
         build_zero_warnings "${out_dir}"
     done
+    check_user_projects "${out_dir}"
 
     echo "[PASS] verify-template.sh fast 模式通過"
     exit 0
@@ -603,6 +816,8 @@ generate_project "${HIVE_DIR}" "Acme.Shop-Api" "${DB_CHOICE}" "${REDIS_CHOICE}" 
 check_no_residue "${OUT_DIR}" "${DB_CHOICE}" "${REDIS_CHOICE}" "Acme.Shop-Api"
 check_project_paths_and_env "${OUT_DIR}" "Acme.Shop-Api"
 build_zero_warnings "${OUT_DIR}"
+check_migrations "${OUT_DIR}"
+check_vulnerabilities "${OUT_DIR}"
 
 step "執行單元測試 (${DB_CHOICE}, ${REDIS_CHOICE})"
 UNIT_CSPROJ="$(find "${OUT_DIR}/src/be" -name '*.Job.Test.csproj' | head -n 1)"
@@ -614,4 +829,6 @@ INT_CSPROJ="$(find "${OUT_DIR}/src/be" -name '*.Job.IntegrationTest.csproj' | he
 assert_tests_pass_nonempty "${INT_CSPROJ}" "integration" "${DB_CHOICE}" "${REDIS_CHOICE}"
 
 verify_readme_quickstart "${OUT_DIR}" "${DB_CHOICE}" "${REDIS_CHOICE}"
+stop_api_process_group
+check_documented_migration "${OUT_DIR}" "${DB_CHOICE}" "apply"
 echo "[PASS] verify-template.sh (${DB_CHOICE}, ${REDIS_CHOICE}) 完整驗證通過"
