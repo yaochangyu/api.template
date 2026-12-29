@@ -1,214 +1,252 @@
 ---
 name: project-init
-description: 專案初始化與配置技能，負責引導使用者完成新專案的初始化、配置設定、GitHub 範本套用與專案狀態檢測。
+description: 用 dotnet new 範本建立新的 .NET 10 Web API 專案（SQL Server 或 PostgreSQL、可選 Redis），並實際編譯、測試、啟動到健康檢查通過。要建立、初始化、開一個新的 API 專案時用。
 ---
 
-### ⚠️ 前置條件
-本 SKILL 須搭配閱讀：
-- [開發規則](../../development-rules.md)
-- [決策框架 - 資料庫選擇](../../decision-framework.md#資料庫選擇決策)
+# 建立新的 Web API 專案
 
-# Project Init Skill
+產生與改名由 `dotnet new api-template` 負責；這裡只做詢問、執行指令、確認能運作。範本檔案不自行複製或改寫。
 
-## 描述
-專案初始化與配置技能，負責引導使用者完成新專案的初始化、配置設定與 GitHub 範本套用。
+遇到標示「停下」的情況：回報原因與可行的做法，等使用者決定。既有的檔案、資料夾、行程、容器與 volume 一律原樣保留。
 
-## 職責
-- 檢測專案狀態（判斷是否為空白專案）
-- 引導使用者選擇技術堆疊與配置
-- 套用 GitHub 範本（可選）
-- 產生專案配置檔案 `env/.template-config.json`
+## 1. 收集需求
 
-## 能力
+使用者已給的不再問，缺的一次問完：
 
-### 1. 專案狀態檢測
-自動檢測專案是否需要初始化，檢測條件包括：
-- `env/.template-config.json` 配置檔案是否存在
-- `.sln` 解決方案檔案是否存在
-- `src/` 目錄是否存在且非空
-- `appsettings.json` 或 `docker-compose.yml` 是否存在
+| 項目 | 可選值 |
+|------|--------|
+| 專案名稱 | 見下方規則 |
+| 資料庫 | `sqlserver`、`postgres` |
+| Redis | `true`、`false` |
+| 目的資料夾 | 預設 `目前目錄/<名稱>` |
 
-### 2. 互動式配置引導
-透過結構化問答引導使用者完成配置：
-- 是否使用 `dotnet new api-template` 範本（https://github.com/yaochangyu/api.template）
-- 資料庫類型選擇（SQL Server / PostgreSQL）
-- Redis 快取需求（是否使用 Redis）
+名稱規則（`dotnet new` 不檢查，編譯才擋，所以現在先查）：只用英數、`.`、`-`、`_`；頭尾是英數、至少一個字母、沒有 `..`；45 字元以內；點分隔的任一段不是 C# 保留字；第一段不是 `System`、`Microsoft`、`Serilog`、`FluentValidation`、`Refit`、`Reqnroll`、`Xunit`、`Testcontainers`、`Flurl`、`Json`、`CSharpFunctionalExtensions`、`DotNet`、`StackExchange`、`Member`、`Npgsql`（僅 postgres）。
 
-### 3. GitHub 範本套用
-如果使用者選擇使用 GitHub 範本：
-- 安全檢查：確認工作目錄為空或使用者同意覆蓋
-- 執行 `git clone https://github.com/yaochangyu/api.template .`
-- 刪除 `.git/` 目錄（移除 Git 歷史與遠端設定）
-- 根據使用者配置修改專案內容
+## 2. 前置檢查
 
-### 4. 配置檔案產生
-根據使用者選擇，產生 `env/.template-config.json` 配置檔案。
-
-## 使用方式
-
-### 在 GitHub Copilot 中使用
-```
-@workspace 我想要初始化一個新的 ASP.NET Core Web API 專案
+```bash
+git --version
+dotnet --list-sdks          # 要有 10.x
+docker info --format '{{.ServerVersion}}'
+docker compose version
 ```
 
-### 直接呼叫 Skill
-```
-使用 project-init 初始化專案
-```
-
-## 互動流程
-
-```mermaid
-graph TD
-    A[啟動 Skill] --> B{檢測專案狀態}
-    B -->|已初始化| C[顯示現有配置]
-    B -->|未初始化| D[開始互動式配置]
-    D --> E{是否使用 GitHub 範本?}
-    E -->|是| F{工作目錄是否為空?}
-    E -->|否| G[詢問配置選項]
-    F -->|是| H[Clone 範本]
-    F -->|否| I[詢問：覆蓋/子目錄/取消]
-    I -->|覆蓋| H
-    I -->|子目錄| J[在子目錄 clone]
-    I -->|取消| K[結束]
-    H --> L[刪除 .git 目錄]
-    L --> G
-    J --> G
-    G --> M[收集配置資訊]
-    M --> N{資料庫類型?}
-    N --> O{使用 Redis?}
-    O --> P{專案結構?}
-    P --> Q[產生 env/.template-config.json]
-    Q --> R[修改專案內容]
-    R --> S[初始化完成]
-    C --> K
+```powershell
+git --version
+dotnet --list-sdks
+docker info --format '{{.ServerVersion}}'
+docker compose version
 ```
 
-## 互動問答範例
+- 缺 .NET 10 SDK 或 git：停下，給 <https://dotnet.microsoft.com/download/dotnet/10.0> 等官方安裝連結，不自行安裝。
+- Docker 指令不存在、daemon 沒開或沒有 `docker compose`：停下，問使用者要等 Docker 就緒，還是只做到「產生、編譯、單元測試」。後者的回報要寫明「未啟動、未完成」。
 
-### 問題 1：是否使用 GitHub 範本
-```
-是否要使用官方範本快速啟動專案？
+目的資料夾必須不存在，或是空目錄（`dotnet new` 會直接混入非空目錄）。路徑去掉結尾的 `/`：
 
-1️⃣ 是，使用 GitHub 範本（推薦）
-   - 從 https://github.com/yaochangyu/api.template clone 完整專案結構
-   - 包含最佳實踐範例程式碼
-   - 已配置好 Docker、測試環境等基礎設施
-
-2️⃣ 否，從空白專案開始
-   - 僅產生必要的配置檔案
-   - 自行建立專案結構
+```bash
+DEST="<目的資料夾>"
+if [ -L "$DEST" ]; then echo "停下：目的地是 symlink"
+elif [ -e "$DEST" ] && { [ ! -d "$DEST" ] || [ -n "$(ls -A "$DEST")" ]; }; then echo "停下：目的地已有內容"
+else echo "目的地可用"; fi
 ```
 
-### 問題 2：資料庫類型選擇
-```
-請選擇資料庫類型：
-
-1️⃣ SQL Server（推薦）
-   - 微軟官方支援
-   - 適合 Windows 環境
-   - 範本預設使用版本：2022
-
-2️⃣ PostgreSQL
-   - 開源免費
-   - 跨平台支援佳
-   - 適合 Linux/Docker 環境
+```powershell
+$Dest = "<目的資料夾>"
+$item = Get-Item -LiteralPath $Dest -Force -ErrorAction SilentlyContinue
+if ($item -and $item.LinkType) { "停下：目的地是連結" }
+elseif ($item -and (-not $item.PSIsContainer -or (Get-ChildItem -LiteralPath $Dest -Force))) { "停下：目的地已有內容" }
+else { "目的地可用" }
 ```
 
-### 問題 3：Redis 快取需求
+目的地有內容時，請使用者換名稱或資料夾。
+
+## 3. 安裝或更新範本
+
+來源與快取位置可用環境變數 `API_TEMPLATE_REPO`、`API_TEMPLATE_DIR` 覆寫。執行前把實際使用的兩個值告訴使用者，最後回報也列出。
+
+```bash
+REPO="${API_TEMPLATE_REPO:-https://github.com/yaochangyu/api.template.git}"
+CACHE="${API_TEMPLATE_DIR:-$HOME/.cache/api-template}"
+norm() { printf '%s' "$1" | sed -E 's#^(ssh://)?git@([^:/]+)[:/]#https://\2/#; s#/+$##; s#\.git$##'; }
+echo "範本來源: $REPO"; echo "快取: $CACHE"
+if [ -z "$(ls -A "$CACHE" 2>/dev/null)" ]; then
+  git clone --depth 1 "$REPO" "$CACHE"
+elif [ "$(git -C "$CACHE" rev-parse --show-toplevel 2>/dev/null)" != "$(cd "$CACHE" 2>/dev/null && pwd -P)" ] ||
+     [ "$(norm "$(git -C "$CACHE" remote get-url origin 2>/dev/null)")" != "$(norm "$REPO")" ]; then
+  echo "停下：$CACHE 不是這個範本的 clone"; false
+elif git -C "$CACHE" symbolic-ref -q HEAD >/dev/null; then
+  git -C "$CACHE" pull --ff-only
+else
+  echo "固定版本（detached HEAD），不更新"
+fi &&
+git -C "$CACHE" rev-parse HEAD &&
+dotnet new install "$CACHE/dotnet-project-template" --force &&
+dotnet new api-template --help | grep -E -- '--(database|redis)'
 ```
-是否需要使用 Redis 分散式快取？
 
-1️⃣ 是，使用 Redis（推薦用於生產環境）
-   - 支援多實例共用快取
-   - 提供分散式快取能力
-   - 範本預設版本：7-alpine
-
-2️⃣ 否，僅使用記憶體內快取
-   - 適合開發環境或單一實例
-   - 簡單快速
-   - 應用程式重啟後快取清空
-```
-
-### 問題 4：專案結構組織
-本範本採用**單一專案結構**（Controller、Handler、Repository 都在 WebAPI 專案內，編譯快速、部署簡單）。
-
-## 產生的配置檔案範例
-
-### env/.template-config.json
-```json
-{
-  "database": {
-    "type": "SQL Server",
-    "version": "2022",
-    "useEfCore": true
-  },
-  "cache": {
-    "useRedis": true,
-    "version": "7-alpine"
-  },
-  "projectOrganization": "single-project",
-  "createdAt": "2026-01-03T10:00:00.000Z",
-  "createdBy": "GitHub Copilot - project-init"
+```powershell
+$Repo = if ($env:API_TEMPLATE_REPO) { $env:API_TEMPLATE_REPO } else { "https://github.com/yaochangyu/api.template.git" }
+$Cache = if ($env:API_TEMPLATE_DIR) { $env:API_TEMPLATE_DIR } else { Join-Path $HOME ".cache/api-template" }
+function Norm($u) { "$u" -replace '^(ssh://)?git@([^:/]+)[:/]', 'https://$2/' -replace '/+$', '' -replace '\.git$', '' }
+"範本來源: $Repo"; "快取: $Cache"
+$ok = $true
+if (-not (Test-Path -LiteralPath $Cache) -or -not (Get-ChildItem -LiteralPath $Cache -Force)) {
+    git clone --depth 1 $Repo $Cache; $ok = $LASTEXITCODE -eq 0
+} else {
+    $top = git -C $Cache rev-parse --show-toplevel 2>$null
+    $same = $top -and ((Resolve-Path $top).Path -eq (Resolve-Path $Cache).Path)
+    if (-not $same -or (Norm (git -C $Cache remote get-url origin 2>$null)) -ne (Norm $Repo)) {
+        "停下：$Cache 不是這個範本的 clone"; $ok = $false
+    } else {
+        git -C $Cache symbolic-ref -q HEAD | Out-Null
+        if ($LASTEXITCODE -eq 0) { git -C $Cache pull --ff-only; $ok = $LASTEXITCODE -eq 0 }
+        else { "固定版本（detached HEAD），不更新" }
+    }
+}
+if ($ok) {
+    git -C $Cache rev-parse HEAD
+    dotnet new install "$Cache/dotnet-project-template" --force
+    dotnet new api-template --help | Select-String -- '--(database|redis)'
 }
 ```
 
-## 參考文件
-- [專案初始化詳細規範](./references/project-initialization.md)
+完成條件：印出 commit、安裝成功、說明裡同時有 `--database` 與 `--redis`。
 
-## 注意事項
+- clone 或 `pull --ff-only` 失敗（離線、分歧）：停下回報，不拿舊版硬做。
+- `--help` 缺任一參數：範本過舊，停下回報版本。
+- 使用者指定版本（commit SHA）：改用新的快取資料夾，`git init` 後 `git fetch --depth 1 <來源> <SHA>`、`git checkout FETCH_HEAD`；取不到就停下回報。
 
-### 🔒 安全原則
-1. **不得擅自覆蓋**：僅在工作目錄為空或使用者明確同意時執行 clone
-2. **確認再執行**：所有有風險的操作都必須先詢問使用者
-3. **清楚說明**：每個選項都要說明影響與適用場景
+## 4. 產生
 
-### 📋 遵循規範
-1. **強制互動**：不得擅自使用預設值，必須明確詢問
-2. **分階段互動**：每次最多 3-4 個問題，避免資訊過載
-3. **完整性優先**：收集所有必要資訊後才開始執行
-
-### ✅ 成功指標
-- [ ] 成功產生 `env/.template-config.json` 配置檔案
-- [ ] 如使用範本，專案結構完整且 `.git/` 已移除
-- [ ] 配置內容符合使用者選擇
-- [ ] 專案可正常建置（如使用範本）
-
-## 錯誤處理
-
-### 工作目錄非空
-```
-⚠️ 警告：工作目錄非空
-
-當前目錄包含以下檔案/資料夾：
-- src/
-- .git/
-- README.md
-
-請選擇：
-1️⃣ 改用子資料夾（建立 api-project/ 目錄）
-2️⃣ 清空目錄後重試（風險高，需再次確認）
-3️⃣ 取消操作
+```bash
+dotnet new api-template -n "<名稱>" -o "<目的資料夾>" --database <sqlserver|postgres> --redis <true|false>
+ls "<目的資料夾>/CLAUDE.md"
 ```
 
-### Git clone 失敗
-```
-❌ 錯誤：無法 clone GitHub 範本
+PowerShell 的 `dotnet new` 指令相同，確認檔案改用 `Test-Path "<目的資料夾>/CLAUDE.md"`。不帶 `--force`。沒有 `CLAUDE.md` 表示範本過舊，停下。
 
-可能原因：
-- 網路連線問題
-- Git 未安裝或未設定
-- 權限不足
+## 5. 本機設定、埠號與容器名稱
 
-建議：
-1. 檢查網路連線
-2. 確認已安裝 Git：git --version
-3. 手動執行：git clone https://github.com/yaochangyu/api.template .
+你的 shell 裡同名的環境變數會蓋過 `env/local.env`，Migration 可能套到別的資料庫。**第 5～7 節每個指令區塊開頭都先清掉它們**：
+
+```bash
+unset SYS_DATABASE_CONNECTION_STRING SYS_REDIS_URL SYS_SEQ_URL ASPNETCORE_URLS ASPNETCORE_ENVIRONMENT \
+  EXTERNAL_API DEFAULT_CACHE_EXPIRATION COMPOSE_PROJECT_NAME COMPOSE_FILE SQL_PORT MSSQL_SA_PASSWORD \
+  POSTGRES_PORT POSTGRES_DB POSTGRES_USER POSTGRES_PASSWORD REDIS_PORT REDIS_ADMIN_PORT SEQ_PORT API_PORT
 ```
 
-## 相關 Skills
-- `api-development` - 後續 API 開發流程
-- `bdd-testing` - 測試環境設定
+```powershell
+'SYS_DATABASE_CONNECTION_STRING','SYS_REDIS_URL','SYS_SEQ_URL','ASPNETCORE_URLS','ASPNETCORE_ENVIRONMENT',
+'EXTERNAL_API','DEFAULT_CACHE_EXPIRATION','COMPOSE_PROJECT_NAME','COMPOSE_FILE','SQL_PORT','MSSQL_SA_PASSWORD',
+'POSTGRES_PORT','POSTGRES_DB','POSTGRES_USER','POSTGRES_PASSWORD','REDIS_PORT','REDIS_ADMIN_PORT','SEQ_PORT','API_PORT' |
+    ForEach-Object { Remove-Item "Env:$_" -ErrorAction SilentlyContinue }
+```
 
-## 相關 Agents
-- `project-setup-agent` - 使用本 skill 的專案設定代理
+建立設定檔後檢查埠號與 compose 專案名稱：
+
+```bash
+cd "<目的資料夾>"
+[ -f env/local.env ] || cp env/local.env.example env/local.env
+for p in $(sed -n 's/^[A-Z_]*_PORT=//p' env/local.env); do
+  bash -c "exec 3<>/dev/tcp/127.0.0.1/$p" 2>/dev/null && echo "占用: $p"
+done
+N="$(sed -n 's/^COMPOSE_PROJECT_NAME=//p' env/local.env)"
+echo "compose 專案: $N"
+docker ps -a --filter "label=com.docker.compose.project=$N" --format '容器: {{.Names}}'
+docker volume ls -q --filter "label=com.docker.compose.project=$N"
+```
+
+```powershell
+Set-Location "<目的資料夾>"
+if (-not (Test-Path env/local.env)) { Copy-Item env/local.env.example env/local.env }
+Select-String -Path env/local.env -Pattern '^[A-Z_]*_PORT=(\d+)' | ForEach-Object {
+    $p = $_.Matches[0].Groups[1].Value
+    if (Get-NetTCPConnection -State Listen -LocalPort $p -ErrorAction SilentlyContinue) { "占用: $p" }
+}
+$N = (Select-String -Path env/local.env -Pattern '^COMPOSE_PROJECT_NAME=(.*)$').Matches[0].Groups[1].Value
+"compose 專案: $N"
+docker ps -a --filter "label=com.docker.compose.project=$N" --format '容器: {{.Names}}'
+docker volume ls -q --filter "label=com.docker.compose.project=$N"
+```
+
+完成條件：沒有任何「占用」，且該名稱沒有容器也沒有 volume。否則改 `env/local.env` 後重跑本節：
+
+- 名稱已有容器或 volume（可能是舊資料）：換 `COMPOSE_PROJECT_NAME`。
+- 埠號被占用，或使用者指定了埠號：改 `*_PORT`，同一檔案裡對應的值一起改——`SQL_PORT`／`POSTGRES_PORT` 對 `SYS_DATABASE_CONNECTION_STRING`、`REDIS_PORT` 對 `SYS_REDIS_URL`、`SEQ_PORT` 對 `SYS_SEQ_URL`、`API_PORT` 對 `ASPNETCORE_URLS`。
+
+## 6. 編譯與測試
+
+在目的資料夾執行，PowerShell 指令相同：
+
+```bash
+dotnet tool restore
+dotnet build src/be/<名稱>.Job.Management.sln
+dotnet test src/be/<名稱>.Job.Test --no-build
+dotnet test src/be/<名稱>.Job.IntegrationTest --no-build
+```
+
+完成條件：建置 0 warning、0 error，兩個測試專案都通過。整合測試自己起臨時容器，首次要下載映像。任一失敗就停下，附上錯誤。
+
+## 7. 啟動與健康檢查
+
+先放第 5 節的清除指令，再執行（`up` 失敗就不往下做）：
+
+```bash
+cd "<目的資料夾>"
+docker compose --env-file env/local.env up -d --wait &&
+(cd src/be/<名稱>.Job.DB && dotnet tool run dotnet-ef database update --context MemberDbContext) &&
+{
+  PORT="$(sed -n 's/^API_PORT=//p' env/local.env)"
+  LOG="$(mktemp)"
+  ROOT="$PWD"; cd src/be/<名稱>.Job.WebAPI
+  nohup dotnet bin/Debug/net10.0/<名稱>.Job.WebAPI.dll --local >"$LOG" 2>&1 &
+  API_PID=$!
+  ready=
+  for i in $(seq 60); do
+    kill -0 "$API_PID" 2>/dev/null || break
+    curl -fsS --max-time 3 "http://localhost:$PORT/health/ready" && { ready=1; break; }
+    sleep 1
+  done
+  echo
+  if [ -n "$ready" ] && curl -fsS --max-time 3 "http://localhost:$PORT/health/live"; then
+    echo; echo "健康檢查通過"
+  else
+    echo "健康檢查失敗"; tail -n 40 "$LOG"
+  fi
+  kill "$API_PID" 2>/dev/null
+  cd "$ROOT"
+}
+```
+
+```powershell
+Set-Location "<目的資料夾>"
+docker compose --env-file env/local.env up -d --wait
+if ($LASTEXITCODE -ne 0) { throw "容器啟動失敗" }
+Push-Location src/be/<名稱>.Job.DB
+dotnet tool run dotnet-ef database update --context MemberDbContext
+$migrated = $LASTEXITCODE -eq 0
+Pop-Location
+if (-not $migrated) { throw "Migration 失敗" }
+$port = (Select-String -Path env/local.env -Pattern '^API_PORT=(\d+)').Matches[0].Groups[1].Value
+$api = Start-Process dotnet -ArgumentList 'bin/Debug/net10.0/<名稱>.Job.WebAPI.dll','--local' `
+    -WorkingDirectory (Resolve-Path src/be/<名稱>.Job.WebAPI) -PassThru
+$ready = $false
+foreach ($i in 1..60) {
+    if ($api.HasExited) { break }
+    try { Invoke-RestMethod "http://localhost:$port/health/ready" -TimeoutSec 3; $ready = $true; break }
+    catch { Start-Sleep 1 }
+}
+if ($ready) { Invoke-RestMethod "http://localhost:$port/health/live" -TimeoutSec 3; "健康檢查通過" }
+else { "健康檢查失敗" }
+if (-not $api.HasExited) { Stop-Process -Id $api.Id }
+```
+
+完成條件：`ready` 與 `live` 都回 `Healthy`，且 API 行程已停止。
+
+容器：使用者沒說要保留就詢問；要停用 `docker compose --env-file env/local.env down`（不加任何刪除 volume 的參數）。啟動失敗時也只用這個指令收掉本次建立的容器；第 5 節已確認啟動前該名稱底下沒有任何東西。
+
+## 8. 回報
+
+列出：範本來源、快取路徑、commit；專案路徑與選項；第 6、7 節每一步的指令與結果；改過哪些埠號或名稱；保留中的容器與 volume。任一步沒跑或失敗就照實寫，不宣稱完成。
+
+並提醒：專案沒有內建登入驗證，上線前要換掉假登入。之後的開發依專案內的 `CLAUDE.md`。
