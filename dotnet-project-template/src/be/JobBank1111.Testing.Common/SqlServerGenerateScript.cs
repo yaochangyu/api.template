@@ -22,12 +22,12 @@ INNER JOIN sys.tables h ON t.history_table_id = h.object_id
 INNER JOIN sys.schemas hs ON h.schema_id = hs.schema_id
 WHERE t.temporal_type = 2 AND t.is_ms_shipped = 0;
 
-DECLARE @sqlOff nvarchar(max) = N'';
-SELECT @sqlOff += N'ALTER TABLE ' + MainTable + N' SET (SYSTEM_VERSIONING = OFF);' + CHAR(10)
-FROM #TemporalTables;
-IF @sqlOff <> N'' EXEC sp_executesql @sqlOff;
-
 BEGIN TRY
+    DECLARE @sqlOff nvarchar(max) = N'';
+    SELECT @sqlOff += N'ALTER TABLE ' + MainTable + N' SET (SYSTEM_VERSIONING = OFF);' + CHAR(10)
+    FROM #TemporalTables;
+    IF @sqlOff <> N'' EXEC sp_executesql @sqlOff;
+
     DECLARE @sqlClear nvarchar(max) = N'';
     SELECT @sqlClear += N'ALTER TABLE ' + QUOTENAME(s.name) + N'.' + QUOTENAME(t.name) + N' NOCHECK CONSTRAINT ALL;' + CHAR(10)
     FROM sys.tables t
@@ -53,10 +53,25 @@ BEGIN TRY
     IF @sqlClear <> N'' EXEC sp_executesql @sqlClear;
 END TRY
 BEGIN CATCH
+    -- 先把外鍵與時態設定還原再拋出原始錯誤。逐項包 TRY，還原失敗不可中斷其他項目或蓋掉原始錯誤
     DECLARE @sqlRestoreCatch nvarchar(max) = N'';
-    SELECT @sqlRestoreCatch += N'ALTER TABLE ' + MainTable + N' SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + HistoryTable + N'));' + CHAR(10)
+
+    -- 殘留孤兒資料時 WITH CHECK 會失敗，退回只重新啟用（該外鍵為不受信任）
+    SELECT @sqlRestoreCatch += N'BEGIN TRY ALTER TABLE ' + QUOTENAME(s.name) + N'.' + QUOTENAME(t.name) + N' WITH CHECK CHECK CONSTRAINT ALL; END TRY '
+        + N'BEGIN CATCH BEGIN TRY ALTER TABLE ' + QUOTENAME(s.name) + N'.' + QUOTENAME(t.name) + N' CHECK CONSTRAINT ALL; END TRY BEGIN CATCH END CATCH END CATCH;' + CHAR(10)
+    FROM sys.tables t
+    INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
+    WHERE t.is_ms_shipped = 0 AND t.name <> N'__EFMigrationsHistory';
+
+    SELECT @sqlRestoreCatch += N'BEGIN TRY ALTER TABLE ' + MainTable + N' SET (SYSTEM_VERSIONING = ON (HISTORY_TABLE = ' + HistoryTable + N')); END TRY BEGIN CATCH END CATCH;' + CHAR(10)
     FROM #TemporalTables;
-    IF @sqlRestoreCatch <> N'' EXEC sp_executesql @sqlRestoreCatch;
+
+    BEGIN TRY
+        IF @sqlRestoreCatch <> N'' EXEC sp_executesql @sqlRestoreCatch;
+    END TRY
+    BEGIN CATCH
+    END CATCH;
+
     DROP TABLE #TemporalTables;
     THROW;
 END CATCH;
