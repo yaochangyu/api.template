@@ -204,7 +204,7 @@ docker compose --env-file env/local.env up -d --wait &&
   ready=
   for i in $(seq 60); do
     kill -0 "$API_PID" 2>/dev/null || break
-    curl -fsS --max-time 3 "http://localhost:$PORT/health/ready" && { ready=1; break; }
+    curl -fs --max-time 3 "http://localhost:$PORT/health/ready" && { ready=1; break; }
     sleep 1
   done
   echo
