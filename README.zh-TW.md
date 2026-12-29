@@ -82,6 +82,8 @@
    ./scripts/check.sh all   # 僅跑快速檢查（不需 Docker）可改用 ./scripts/check.sh fast
    ```
 
+   > **Docker 連線設定（`DOCKER_HOST`）**：Testcontainers 預設會自動偵測本機 Docker socket／named pipe。若環境僅開放 TCP（例如 `tcp://127.0.0.1:2375`）或使用遠端 Docker，請於執行測試前設定環境變數 `DOCKER_HOST=tcp://<host>:2375`（或於 `~/.testcontainers.properties` 設定 `docker.host`）。
+
 ## 📁 目錄結構
 
 ```

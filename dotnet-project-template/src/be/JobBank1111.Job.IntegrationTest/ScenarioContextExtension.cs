@@ -33,12 +33,30 @@ public static class ScenarioContextExtension
             return;
         }
 
+        DisposeAll(list);
+    }
+
+    internal static void DisposeAll(IList<IDisposable> list)
+    {
+        List<Exception>? errors = null;
         for (var i = list.Count - 1; i >= 0; i--)
         {
-            list[i].Dispose();
+            try
+            {
+                list[i].Dispose();
+            }
+            catch (Exception ex)
+            {
+                errors ??= new List<Exception>();
+                errors.Add(ex);
+            }
         }
 
         list.Clear();
+        if (errors is { Count: > 0 })
+        {
+            throw new AggregateException(errors);
+        }
     }
 
     public static T? GetOrDefault<T>(this ScenarioContext context, string key, T? defaultValue = default) =>
@@ -130,8 +148,16 @@ public static class ScenarioContextExtension
     public static HttpStatusCode GetHttpStatusCode(this ScenarioContext context) =>
         context.Get<HttpStatusCode>("HttpStatusCode");
 
-    public static void SetNextPageToken(this ScenarioContext context, string nextPageToken) =>
+    public static void SetNextPageToken(this ScenarioContext context, string? nextPageToken)
+    {
+        if (nextPageToken is null)
+        {
+            context.Remove("NextPageToken");
+            return;
+        }
+
         context.Set(nextPageToken, "NextPageToken");
+    }
 
     public static string GetNextPageToken(this ScenarioContext context) =>
         context.Get<string>("NextPageToken");

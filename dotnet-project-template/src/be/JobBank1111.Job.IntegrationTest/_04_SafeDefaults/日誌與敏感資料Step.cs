@@ -20,19 +20,6 @@ public class 日誌與敏感資料Step : Steps
     private const string FactoryKey = "LogTestServerFactory";
     private const string CancelledStatusCodeKey = "CancelledStatusCode";
 
-    private readonly List<IDisposable> _disposables = [];
-
-    [AfterScenario("logging")]
-    public void Cleanup()
-    {
-        foreach (var disposable in _disposables)
-        {
-            disposable.Dispose();
-        }
-
-        _disposables.Clear();
-    }
-
     [Given(@"初始化附帶記憶體日誌的測試伺服器")]
     public void Given初始化附帶記憶體日誌的測試伺服器(Table table)
     {
@@ -98,13 +85,14 @@ public class 日誌與敏感資料Step : Steps
         sink.Clear();
 
         using var cts = new CancellationTokenSource();
-        var factory = new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!)
-            .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        var rawFactory = this.ScenarioContext.TrackDisposable(
+            new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!));
+        var factory = this.ScenarioContext.TrackDisposable(
+            rawFactory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<ILogEventSink>(sink);
                 services.AddSingleton<IDistributedCache>(new CancellingDistributedCache(cts));
-            }));
-        _disposables.Add(factory);
+            })));
 
         var httpContext = await factory.Server.SendAsync(ctx =>
         {
@@ -122,13 +110,14 @@ public class 日誌與敏感資料Step : Steps
         var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
         sink.Clear();
 
-        var factory = new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!)
-            .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        var rawFactory = this.ScenarioContext.TrackDisposable(
+            new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!));
+        var factory = this.ScenarioContext.TrackDisposable(
+            rawFactory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<ILogEventSink>(sink);
                 services.AddSingleton<IDistributedCache>(new TimeoutThrowingDistributedCache());
-            }));
-        _disposables.Add(factory);
+            })));
 
         var httpContext = await factory.Server.SendAsync(ctx =>
         {
@@ -231,16 +220,17 @@ public class 日誌與敏感資料Step : Steps
         InMemoryLogSink sink,
         Action<IServiceCollection> configureServices)
     {
-        var server = new TestServer(now, userId)
-            .WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
+        var rawServer = this.ScenarioContext.TrackDisposable(new TestServer(now, userId));
+        var server = this.ScenarioContext.TrackDisposable(
+            rawServer.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             {
                 services.AddSingleton<ILogEventSink>(sink);
                 configureServices(services);
-            }));
-        _disposables.Add(server);
+            })));
+        var client = this.ScenarioContext.TrackDisposable(server.CreateClient());
         this.ScenarioContext.Set(server, FactoryKey);
         this.ScenarioContext.SetTestServer(server);
-        this.ScenarioContext.SetHttpClient(server.CreateClient());
+        this.ScenarioContext.SetHttpClient(client);
         this.ScenarioContext.SetServiceProvider(server.Services);
     }
 

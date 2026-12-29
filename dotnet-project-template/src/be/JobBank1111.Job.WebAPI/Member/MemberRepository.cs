@@ -124,7 +124,7 @@ public class MemberRepository(
                 Id = p.Id,
                 Name = p.Name,
                 Age = p.Age,
-                Email = p.Email ?? string.Empty,
+                Email = p.Email,
                 CreatedAt = p.CreatedAt,
                 CreatedBy = p.CreatedBy,
                 ChangedAt = p.ChangedAt,
@@ -162,7 +162,7 @@ public class MemberRepository(
         await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancel);
 
         var selector = dbContext.Members
-            .Select(p => new GetMemberResponse { Id = p.Id, Name = p.Name, Age = p.Age, Email = p.Email ?? string.Empty })
+            .Select(p => new GetMemberResponse { Id = p.Id, Name = p.Name, Age = p.Age, Email = p.Email })
             .AsNoTracking();
 
         var totalCount = await selector.CountAsync(cancel);
@@ -202,7 +202,7 @@ public class MemberRepository(
                 Id = p.Id,
                 Name = p.Name,
                 Age = p.Age,
-                Email = p.Email ?? string.Empty,
+                Email = p.Email,
                 SequenceId = p.SequenceId
             });
         var results = await selector

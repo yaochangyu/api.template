@@ -109,12 +109,25 @@ public class BaseStep : Steps
             disposable.Dispose();
         }
 
+        List<Exception>? errors = null;
         for (var i = TestContainers.Count - 1; i >= 0; i--)
         {
-            await TestContainers[i].DisposeAsync();
+            try
+            {
+                await TestContainers[i].DisposeAsync();
+            }
+            catch (Exception ex)
+            {
+                errors ??= new List<Exception>();
+                errors.Add(ex);
+            }
         }
 
         TestContainers.Clear();
+        if (errors is { Count: > 0 })
+        {
+            throw new AggregateException(errors);
+        }
     }
 
     [BeforeScenario]
@@ -168,7 +181,7 @@ public class BaseStep : Steps
             CreatedBy = userId,
             ChangedAt = now,
             ChangedBy = userId,
-            Email = string.Empty
+            Email = null
         });
         await using var dbContext = await this.ScenarioContext.GetMemberDbContextFactory().CreateDbContextAsync();
         await dbContext.Members.AddRangeAsync(toDb);
@@ -217,10 +230,7 @@ public class BaseStep : Steps
             if (jsonObject.TryGetPropertyValue("nextPageToken", out var nextPageTokenNode))
             {
                 var nextPageToken = nextPageTokenNode?.GetValue<string>();
-                if (nextPageToken is not null)
-                {
-                    this.ScenarioContext.SetNextPageToken(nextPageToken);
-                }
+                this.ScenarioContext.SetNextPageToken(nextPageToken);
             }
         }
     }

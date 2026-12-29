@@ -126,10 +126,14 @@ case_break_build() {
 }
 
 case_add_warning() {
-    step "故意新增編譯警告 -> build 應失敗"
+    step "故意新增編譯警告（含快取後重編）-> build 應失敗"
     reset_work_dir
     local target_file="${WORK_DIR}/dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Program.cs"
     printf '\n#warning verify-checks-intentional-warning\n' >>"${target_file}"
+    assert_check_fails "build" "error CS1030:.*verify-checks-intentional-warning"
+
+    # M3 防護：先不含 -warnaserror 編譯產生快取，再跑 check.sh build，確認 --no-incremental 仍會抓出既有警告
+    (cd "${WORK_DIR}" && dotnet build dotnet-project-template/src/be/JobBank1111.Job.Management.sln >/dev/null 2>&1) || true
     assert_check_fails "build" "error CS1030:.*verify-checks-intentional-warning"
 }
 
@@ -153,17 +157,22 @@ EOF
 }
 
 case_break_link() {
-    step "故意弄壞 Markdown 連結 -> links 應失敗並輸出檔名、行號與壞路徑"
+    step "故意弄壞 Markdown 連結與錨點 -> links 應失敗並輸出檔名、行號與壞路徑"
     reset_work_dir
     printf '\n[verify-checks-broken-link](./non-existent-verify-checks-target.md)\n' >>"${WORK_DIR}/README.md"
     assert_check_fails "links" "README\.md:[0-9]+.*non-existent-verify-checks-target\.md"
+
+    reset_work_dir
+    printf '\n[verify-checks-broken-anchor](./README.zh-TW.md#non-existent-anchor-for-verify-checks)\n' >>"${WORK_DIR}/README.md"
+    assert_check_fails "links" "README\.md:[0-9]+.*non-existent-anchor-for-verify-checks"
 }
 
 case_uncentralized_pkg() {
-    step "故意在 csproj 加入 Version= 與 VersionOverride= -> build 皆應失敗"
+    step "故意在 csproj / props / targets 加入 Version/VersionOverride 或停用 CPM -> build 皆應失敗"
     local csproj="${WORK_DIR}/dotnet-project-template/src/be/JobBank1111.Job.Test/JobBank1111.Job.Test.csproj"
+    local be_dir="${WORK_DIR}/dotnet-project-template/src/be"
 
-    # (1) Version=
+    # (1) 屬性 Version=
     reset_work_dir
     python3 -c '
 import pathlib, re, sys
@@ -175,7 +184,7 @@ p.write_text(new_txt, encoding="utf-8")
 ' "${csproj}"
     assert_check_fails "build" "(Directory\.Packages\.props|Version=|NU1008)"
 
-    # (2) VersionOverride=（NuGet 預設不報 NU1008，須靠 check.sh 自檢攔截）
+    # (2) 屬性 VersionOverride=（NuGet 預設不報 NU1008，須靠 check.sh 自檢攔截）
     reset_work_dir
     python3 -c '
 import pathlib, re, sys
@@ -186,10 +195,67 @@ assert n == 1, "無法插入 VersionOverride="
 p.write_text(new_txt, encoding="utf-8")
 ' "${csproj}"
     assert_check_fails "build" "(Directory\.Packages\.props|VersionOverride)"
+
+    # (3) 子元素 <Version>
+    reset_work_dir
+    python3 -c '
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+new_txt, n = re.subn(r"(<PackageReference\s+Include=\"[^\"]+\")\s*/>", r"\1><Version>99.99.99</Version></PackageReference>", txt, count=1)
+assert n == 1, "無法插入 <Version>"
+p.write_text(new_txt, encoding="utf-8")
+' "${csproj}"
+    assert_check_fails "build" "(Directory\.Packages\.props|<Version>|Version)"
+
+    # (4) 子元素 <VersionOverride>
+    reset_work_dir
+    python3 -c '
+import pathlib, re, sys
+p = pathlib.Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+new_txt, n = re.subn(r"(<PackageReference\s+Include=\"[^\"]+\")\s*/>", r"\1><VersionOverride>99.99.99</VersionOverride></PackageReference>", txt, count=1)
+assert n == 1, "無法插入 <VersionOverride>"
+p.write_text(new_txt, encoding="utf-8")
+' "${csproj}"
+    assert_check_fails "build" "(Directory\.Packages\.props|<VersionOverride>|VersionOverride)"
+
+    # (5) Directory.Build.props 中的 VersionOverride
+    reset_work_dir
+    cat >"${be_dir}/Directory.Build.props" <<'EOF'
+<Project>
+  <ItemGroup>
+    <PackageReference Update="xunit" VersionOverride="99.99.99" />
+  </ItemGroup>
+</Project>
+EOF
+    assert_check_fails "build" "(Directory\.Build\.props|VersionOverride)"
+
+    # (6) Directory.Build.targets 中的 VersionOverride
+    reset_work_dir
+    cat >"${be_dir}/Directory.Build.targets" <<'EOF'
+<Project>
+  <ItemGroup>
+    <PackageReference Update="xunit" VersionOverride="99.99.99" />
+  </ItemGroup>
+</Project>
+EOF
+    assert_check_fails "build" "(Directory\.Build\.targets|VersionOverride)"
+
+    # (7) Directory.Packages.props 停用 ManagePackageVersionsCentrally
+    reset_work_dir
+    python3 -c '
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+txt = p.read_text(encoding="utf-8")
+assert "<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>" in txt
+p.write_text(txt.replace("<ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>", "<ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>"), encoding="utf-8")
+' "${be_dir}/Directory.Packages.props"
+    assert_check_fails "build" "ManagePackageVersionsCentrally"
 }
 
 case_vuln_mock() {
-    step "漏洞檢查模擬：無漏洞（通過）、有 High 漏洞（失敗）、查詢失敗（失敗）"
+    step "漏洞檢查模擬：正常通過、High/Critical 失敗、來源失敗/problems/少專案皆失敗"
     reset_work_dir
     local fake_bin="${LOG_DIR}/fake-bin"
     mkdir -p "${fake_bin}"
@@ -199,53 +265,100 @@ case_vuln_mock() {
     cat >"${fake_bin}/dotnet" <<EOF
 #!/usr/bin/env bash
 if [[ "\$1" == "list" ]]; then
-    case "\${FAKE_VULN_MODE:-clean}" in
-        clean)
-            echo "The following sources were used:"
-            echo "   https://api.nuget.org/v3/index.json"
-            echo "The given project \`JobBank1111.Job.WebAPI\` has no vulnerable packages given the current sources."
-            exit 0
-            ;;
-        high)
-            echo "Project \`JobBank1111.Job.WebAPI\` has the following vulnerable packages"
-            echo "   [net10.0]:"
-            echo "   Transitive Package      Resolved   Severity   Advisory URL"
-            echo "   > Fake.Vuln.Pkg         1.0.0      High       https://github.com/advisories/GHSA-xxxx-xxxx-xxxx"
-            exit 0
-            ;;
-        error)
-            echo "error: Unable to load the service index for source https://api.nuget.org/v3/index.json." >&2
-            exit 1
-            ;;
-    esac
+    python3 - "${WORK_DIR}/dotnet-project-template/src/be" "\${FAKE_VULN_MODE:-clean}" <<'PY'
+import json, pathlib, sys
+
+be_dir = pathlib.Path(sys.argv[1]).resolve()
+mode = sys.argv[2]
+csprojs = sorted(str(p.resolve()) for p in be_dir.rglob("*.csproj"))
+
+if mode == "error":
+    print("error: Unable to load the service index for source https://api.nuget.org/v3/index.json.", file=sys.stderr)
+    sys.exit(1)
+
+payload = {
+    "version": 1,
+    "parameters": "--vulnerable --include-transitive",
+    "sources": ["https://api.nuget.org/v3/index.json"],
+    "projects": [
+        {
+            "path": p,
+            "frameworks": [
+                {
+                    "framework": "net10.0",
+                    "topLevelPackages": [],
+                    "transitivePackages": []
+                }
+            ]
+        }
+        for p in csprojs
+    ]
+}
+
+if mode == "clean":
+    pass
+elif mode == "high":
+    payload["projects"][0]["frameworks"][0]["transitivePackages"].append({
+        "id": "Fake.Vuln.High",
+        "resolvedVersion": "1.0.0",
+        "vulnerabilities": [{"severity": "High", "advisoryurl": "https://github.com/advisories/GHSA-high-xxxx-xxxx"}]
+    })
+elif mode == "critical":
+    payload["projects"][0]["frameworks"][0]["topLevelPackages"].append({
+        "id": "Fake.Vuln.Critical",
+        "resolvedVersion": "2.0.0",
+        "vulnerabilities": [{"severity": "Critical", "advisoryurl": "https://github.com/advisories/GHSA-crit-xxxx-xxxx"}]
+    })
+elif mode == "problems":
+    payload["problems"] = [{"level": "error", "text": "Unable to load the service index for source http://127.0.0.1:1/v3/index.json."}]
+    payload["projects"] = []
+elif mode == "partial":
+    payload["projects"] = payload["projects"][:-1]
+    payload["problems"] = [{"level": "warning", "text": "Partial source failure"}]
+elif mode == "missing":
+    payload["projects"] = payload["projects"][:-1]
+elif mode == "nosources":
+    payload["sources"] = []
+
+print(json.dumps(payload))
+PY
+    exit \$?
 fi
 exec "${real_dotnet}" "\$@"
 EOF
     chmod +x "${fake_bin}/dotnet"
 
-    # 無漏洞 -> 通過
+    # 無漏洞（7 專案）-> 通過
     if ! (cd "${WORK_DIR}" && PATH="${fake_bin}:${PATH}" FAKE_VULN_MODE=clean ./scripts/check.sh vuln) >"${LOG_DIR}/vuln-clean.log" 2>&1; then
         cat "${LOG_DIR}/vuln-clean.log" >&2 || true
         echo "[FAIL] 模擬無漏洞時 vuln 應通過" >&2
         return 1
     fi
-    # 有 High 漏洞 -> 失敗且指出套件與嚴重度
-    local rc=0
-    (cd "${WORK_DIR}" && PATH="${fake_bin}:${PATH}" FAKE_VULN_MODE=high ./scripts/check.sh vuln) >"${LOG_DIR}/vuln-high.log" 2>&1 || rc=$?
-    if [[ "${rc}" -eq 0 ]] || ! grep -qE "Fake\.Vuln\.Pkg.*High|High.*Fake\.Vuln\.Pkg" "${LOG_DIR}/vuln-high.log"; then
-        cat "${LOG_DIR}/vuln-high.log" >&2 || true
-        echo "[FAIL] 模擬 High 漏洞時 vuln 應失敗並指出套件與嚴重度 (exit=${rc})" >&2
-        return 1
-    fi
-    # 查詢失敗 -> 必須失敗，不可當作通過
-    rc=0
-    (cd "${WORK_DIR}" && PATH="${fake_bin}:${PATH}" FAKE_VULN_MODE=error ./scripts/check.sh vuln) >"${LOG_DIR}/vuln-err.log" 2>&1 || rc=$?
-    if [[ "${rc}" -eq 0 ]]; then
-        cat "${LOG_DIR}/vuln-err.log" >&2 || true
-        echo "[FAIL] 模擬查詢來源失敗時 vuln 不可回傳 0" >&2
-        return 1
-    fi
-    echo "[PASS] 漏洞檢查三種模擬情境皆符合預期"
+
+    local mode expected rc
+    for mode in high critical error problems partial missing nosources; do
+        rc=0
+        (cd "${WORK_DIR}" && PATH="${fake_bin}:${PATH}" FAKE_VULN_MODE="${mode}" ./scripts/check.sh vuln) >"${LOG_DIR}/vuln-${mode}.log" 2>&1 || rc=$?
+        if [[ "${rc}" -eq 0 ]]; then
+            cat "${LOG_DIR}/vuln-${mode}.log" >&2 || true
+            echo "[FAIL] 模擬 ${mode} 時 vuln 應失敗卻回傳 0" >&2
+            return 1
+        fi
+        case "${mode}" in
+            high) expected="Fake\.Vuln\.High.*High|High.*Fake\.Vuln\.High" ;;
+            critical) expected="Fake\.Vuln\.Critical.*Critical|Critical.*Fake\.Vuln\.Critical" ;;
+            error) expected="失敗|Unable to load" ;;
+            problems) expected="problems|問題|Unable to load" ;;
+            partial|missing) expected="漏掉|problems|問題" ;;
+            nosources) expected="來源|sources" ;;
+        esac
+        if ! grep -qE "${expected}" "${LOG_DIR}/vuln-${mode}.log"; then
+            cat "${LOG_DIR}/vuln-${mode}.log" >&2 || true
+            echo "[FAIL] 模擬 ${mode} 失敗但未輸出預期訊息 (${expected})" >&2
+            return 1
+        fi
+    done
+    echo "[PASS] 漏洞檢查 8 種模擬情境皆符合預期"
 }
 
 case_unknown_target() {
@@ -302,6 +415,9 @@ for target in ["build", "unit", "links", "vuln", "integration", "quickstart"]:
 # 5. 整合測試上傳失敗紀錄／產出物且保留 7 天
 assert "actions/upload-artifact@" in text, "缺少整合測試 artifact 上傳"
 assert re.search(r"retention-days:\s*7\b", text), "artifact 保留天數應為 7 天"
+
+# 6. 彼此獨立的工作平行執行（不可有 needs: 串接）
+assert not re.search(r"^\s*needs\s*:", text, re.M), "彼此獨立的 CI 工作應平行執行，不應設定 needs:"
 
 print("[PASS] workflow 契約檢查通過")
 PY
@@ -375,35 +491,45 @@ case_quickstart() {
 }
 
 case_interrupt_cleanup() {
-    step "吃重案例：整合測試執行中 SIGKILL 強制中斷行程群組後，Ryuk 應自動清除本次建立的容器"
+    step "吃重案例：整合測試執行中 SIGKILL 強制中斷行程群組後，Ryuk 應依 session-id 清除本次建立的容器"
     reset_work_dir
     local before_file="${LOG_DIR}/containers-before.txt"
-    local after_kill_file="${LOG_DIR}/containers-spawned.txt"
     docker ps -aq --filter "label=org.testcontainers=true" | sort >"${before_file}"
 
     # 以 setsid 在獨立 process group 啟動，確保後續可一次 SIGKILL 整個行程樹（含 testhost）
     setsid bash -c "cd \"${WORK_DIR}\" && ./scripts/check.sh integration" >"${LOG_DIR}/interrupt.log" 2>&1 &
     local test_pid=$!
 
-    local spawned=""
+    local session_id=""
+    local cid image sid
     for _ in $(seq 1 90); do
         if ! kill -0 "${test_pid}" 2>/dev/null; then
             cat "${LOG_DIR}/interrupt.log" >&2 || true
-            echo "[FAIL] 整合測試在偵測到容器前即結束" >&2
+            echo "[FAIL] 整合測試在偵測到業務容器前即結束" >&2
             return 1
         fi
-        spawned="$(comm -13 "${before_file}" <(docker ps -aq --filter "label=org.testcontainers=true" | sort))"
-        if [[ -n "${spawned}" ]]; then
-            printf '%s\n' "${spawned}" >"${after_kill_file}"
-            break
-        fi
+        while IFS= read -r cid; do
+            [[ -z "${cid}" ]] && continue
+            image="$(docker inspect --format '{{.Config.Image}}' "${cid}" 2>/dev/null || true)"
+            # 跳過 testcontainers/ryuk，真的等到業務容器（MSSQL/Redis/MockServer）啟動才取 session-id
+            if [[ "${image}" == *"ryuk"* ]]; then
+                continue
+            fi
+            sid="$(docker inspect --format '{{index .Config.Labels "org.testcontainers.session-id"}}' "${cid}" 2>/dev/null || true)"
+            if [[ -n "${sid}" ]]; then
+                session_id="${sid}"
+                echo "[INFO] 偵測到業務容器 ${cid:0:12} (${image})，session-id=${session_id}"
+                break
+            fi
+        done < <(comm -13 "${before_file}" <(docker ps -aq --filter "label=org.testcontainers=true" | sort))
+        [[ -n "${session_id}" ]] && break
         sleep 1
     done
 
-    if [[ -z "${spawned}" ]]; then
+    if [[ -z "${session_id}" ]]; then
         kill -KILL -- "-${test_pid}" 2>/dev/null || kill -KILL "${test_pid}" 2>/dev/null || true
         wait "${test_pid}" 2>/dev/null || true
-        echo "[FAIL] 90 秒內未偵測到 Testcontainers 容器啟動" >&2
+        echo "[FAIL] 90 秒內未偵測到帶 org.testcontainers.session-id 的業務容器啟動" >&2
         return 1
     fi
 
@@ -413,22 +539,16 @@ case_interrupt_cleanup() {
 
     local remaining=""
     for _ in $(seq 1 90); do
-        remaining=""
-        while IFS= read -r cid; do
-            [[ -z "${cid}" ]] && continue
-            if docker ps -aq --no-trunc | grep -q "^${cid}"; then
-                remaining+="${cid} "
-            fi
-        done <"${after_kill_file}"
+        remaining="$(docker ps -aq --filter "label=org.testcontainers.session-id=${session_id}")"
         [[ -z "${remaining}" ]] && break
         sleep 1
     done
 
     if [[ -n "${remaining}" ]]; then
-        echo "[FAIL] 中斷測試 90 秒後仍有未回收容器: ${remaining}" >&2
+        echo "[FAIL] 中斷測試 90 秒後 session-id=${session_id} 仍有未回收容器: ${remaining}" >&2
         return 1
     fi
-    echo "[PASS] 強制中斷後 Testcontainers (Ryuk) 已自動清除所有本次建立的容器"
+    echo "[PASS] 強制中斷後 Testcontainers (Ryuk) 已自動清除 session-id=${session_id} 的所有容器"
 }
 
 step "1/2 建立暫存副本並檢查 scripts/check.sh 與 workflow 是否存在"

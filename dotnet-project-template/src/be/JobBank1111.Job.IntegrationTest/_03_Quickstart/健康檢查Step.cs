@@ -20,19 +20,6 @@ public class 健康檢查Step : Steps
     private const string UnreachableRedis =
         "127.0.0.1:1,password=SecretRedisPass_9527,abortConnect=false,connectTimeout=500,asyncTimeout=500";
 
-    private readonly List<IDisposable> _disposables = [];
-
-    [AfterScenario("health")]
-    public void DisposeIsolatedServers()
-    {
-        foreach (var disposable in _disposables)
-        {
-            disposable.Dispose();
-        }
-
-        _disposables.Clear();
-    }
-
     [Given(@"測試伺服器連不上資料庫")]
     public void Given測試伺服器連不上資料庫()
     {
@@ -45,8 +32,7 @@ public class 健康檢查Step : Steps
     [Given(@"測試伺服器連向不回應的資料庫位址")]
     public void Given測試伺服器連向不回應的資料庫位址()
     {
-        var blackholeServer = new SilentTcpServer();
-        _disposables.Add(blackholeServer);
+        var blackholeServer = this.ScenarioContext.TrackDisposable(new SilentTcpServer());
 
         var connectionStringWithoutTimeout =
             $"Server=127.0.0.1,{blackholeServer.Port};Database=SecretMemberDb;User Id=sa;Password=SecretDbPass_9527;TrustServerCertificate=True;";
@@ -127,8 +113,9 @@ public class 健康檢查Step : Steps
                 ? new SYS_REDIS_URL()
                 : null;
 
-            var server = new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!)
-                .WithWebHostBuilder(builder =>
+            var rawServer = this.ScenarioContext.TrackDisposable(
+                new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!));
+            var server = this.ScenarioContext.TrackDisposable(rawServer.WithWebHostBuilder(builder =>
                 {
                     foreach (var (key, value) in overrides)
                     {
@@ -149,11 +136,11 @@ public class 健康檢查Step : Steps
 
                         configureServices?.Invoke(services);
                     });
-                });
+                }));
 
-            _disposables.Add(server);
+            var client = this.ScenarioContext.TrackDisposable(server.CreateClient());
             this.ScenarioContext.SetTestServer(server);
-            this.ScenarioContext.SetHttpClient(server.CreateClient());
+            this.ScenarioContext.SetHttpClient(client);
             this.ScenarioContext.SetServiceProvider(server.Services);
         }
         finally

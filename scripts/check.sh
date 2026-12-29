@@ -35,32 +35,49 @@ check_central_packages() {
     fi
 
     python3 - "${BE_DIR}" "${props_file}" <<'PY'
-import pathlib, re, sys
+import pathlib, sys
 import xml.etree.ElementTree as ET
 
-be_dir = pathlib.Path(sys.argv[1])
-props_file = pathlib.Path(sys.argv[2])
+be_dir = pathlib.Path(sys.argv[1]).resolve()
+props_file = pathlib.Path(sys.argv[2]).resolve()
 
 props_tree = ET.parse(props_file)
 cpm_enabled = any(
-    (elem.text or "").strip().lower() == "true"
-    for elem in props_tree.findall(".//ManagePackageVersionsCentrally")
+    elem.tag.split("}")[-1] == "ManagePackageVersionsCentrally"
+    and (elem.text or "").strip().lower() == "true"
+    for elem in props_tree.iter()
 )
 if not cpm_enabled:
     print(f"[FAIL] {props_file} 未啟用 ManagePackageVersionsCentrally=true", file=sys.stderr)
     sys.exit(1)
 
 violations = []
-for csproj in sorted(be_dir.rglob("*.csproj")):
-    tree = ET.parse(csproj)
-    for pkg in tree.findall(".//PackageReference"):
-        for attr in ("Version", "VersionOverride"):
-            if attr in pkg.attrib:
-                include = pkg.attrib.get("Include", "(unknown)")
-                rel = csproj.relative_to(be_dir)
-                violations.append(
-                    f"{rel}: PackageReference '{include}' 不可使用 {attr}='{pkg.attrib[attr]}'，請統一在 Directory.Packages.props 管理"
-                )
+for msbuild_file in sorted(
+    p for p in be_dir.rglob("*")
+    if p.is_file()
+    and p.suffix.lower() in (".csproj", ".props", ".targets")
+    and p.resolve() != props_file
+    and not any(part in ("bin", "obj") for part in p.parts)
+):
+    rel = msbuild_file.relative_to(be_dir)
+    tree = ET.parse(msbuild_file)
+    for elem in tree.iter():
+        tag = elem.tag.split("}")[-1]
+        if tag == "ManagePackageVersionsCentrally" and (elem.text or "").strip().lower() == "false":
+            violations.append(f"{rel}: 不可在 Directory.Packages.props 以外停用 ManagePackageVersionsCentrally")
+        if tag == "PackageReference":
+            pkg_id = elem.attrib.get("Include") or elem.attrib.get("Update") or "(unknown)"
+            for attr in ("Version", "VersionOverride"):
+                if attr in elem.attrib:
+                    violations.append(
+                        f"{rel}: PackageReference '{pkg_id}' 不可使用屬性 {attr}='{elem.attrib[attr]}'，請統一在 Directory.Packages.props 管理"
+                    )
+            for child in elem:
+                ctag = child.tag.split("}")[-1]
+                if ctag in ("Version", "VersionOverride"):
+                    violations.append(
+                        f"{rel}: PackageReference '{pkg_id}' 不可使用子元素 <{ctag}>，請統一在 Directory.Packages.props 管理"
+                    )
 
 if violations:
     for v in violations:
@@ -94,30 +111,67 @@ run_unit() {
 
 run_vuln() {
     echo "=== vuln ==="
-    local vuln_output
-    local rc=0
-    vuln_output="$(dotnet list "${SLN_PATH}" package --vulnerable --include-transitive 2>&1)" || rc=$?
-    printf '%s\n' "${vuln_output}"
+    local json_file err_file rc=0
+    json_file="$(mktemp)"
+    err_file="$(mktemp)"
+    trap 'rm -f "${json_file}" "${err_file}"' RETURN
+    dotnet list "${SLN_PATH}" package --vulnerable --include-transitive --format json >"${json_file}" 2>"${err_file}" || rc=$?
+    if [[ -s "${err_file}" ]]; then
+        cat "${err_file}" >&2
+    fi
     if [[ "${rc}" -ne 0 ]]; then
         echo "[FAIL] vuln 查詢來源失敗 (exit=${rc})，不可視為通過" >&2
         return "${rc}"
     fi
 
-    python3 - "${vuln_output}" <<'PY'
-import re, sys
+    python3 - "${BE_DIR}" "${json_file}" <<'PY'
+import json, pathlib, sys
 
-output = sys.argv[1]
-high_or_critical = []
-for line in output.splitlines():
-    # 格式：> PackageName  Resolved  Severity  AdvisoryURL
-    if re.match(r"^\s*>\s+\S+", line) and re.search(r"\b(High|Critical)\b", line):
-        high_or_critical.append(line.strip())
-
-if high_or_critical:
-    print("[FAIL] 偵測到 High / Critical 套件漏洞：", file=sys.stderr)
-    for item in high_or_critical:
-        print(f"  {item}", file=sys.stderr)
+be_dir = pathlib.Path(sys.argv[1]).resolve()
+raw = pathlib.Path(sys.argv[2]).read_text(encoding="utf-8")
+try:
+    data = json.loads(raw)
+except json.JSONDecodeError as exc:
+    print(f"[FAIL] vuln 輸出不是合法 JSON：{exc}\n{raw[:500]}", file=sys.stderr)
     sys.exit(1)
+
+problems = data.get("problems") or []
+if problems:
+    print("[FAIL] vuln 執行出現 problems（來源失敗／部分來源失敗／還原失敗）：", file=sys.stderr)
+    for p in problems:
+        print(f"  [{p.get('level')}] {p.get('text')}", file=sys.stderr)
+    sys.exit(1)
+
+sources = data.get("sources") or []
+if not sources:
+    print("[FAIL] vuln 未使用任何 NuGet 來源 (sources 為空)", file=sys.stderr)
+    sys.exit(1)
+
+expected = {p.resolve() for p in be_dir.rglob("*.csproj")}
+actual = {pathlib.Path(p["path"]).resolve() for p in data.get("projects") or [] if "path" in p}
+missing = expected - actual
+if missing:
+    print(f"[FAIL] vuln 漏掉 {len(missing)} 個專案：{sorted(str(p) for p in missing)}", file=sys.stderr)
+    sys.exit(1)
+
+hits = []
+for proj in data.get("projects") or []:
+    proj_name = pathlib.Path(proj["path"]).name
+    for fw in proj.get("frameworks") or []:
+        for section in ("topLevelPackages", "transitivePackages"):
+            for pkg in fw.get(section) or []:
+                for v in pkg.get("vulnerabilities") or []:
+                    sev = (v.get("severity") or "").strip()
+                    if sev.lower() in ("high", "critical"):
+                        hits.append(f"{proj_name}: {pkg.get('id')} {pkg.get('resolvedVersion')} [{sev}] {v.get('advisoryurl')}")
+
+if hits:
+    print("[FAIL] 偵測到 High / Critical 套件漏洞：", file=sys.stderr)
+    for h in hits:
+        print(f"  {h}", file=sys.stderr)
+    sys.exit(1)
+
+print(f"[INFO] vuln 已檢查 {len(actual)} 個專案，0 個 High/Critical 漏洞")
 PY
     echo "[PASS] vuln"
 }

@@ -19,19 +19,6 @@ public class 正式環境預設值Step : Steps
     private const string CapturedTraceIdsKey = "CapturedTraceIds";
     private const string ProdFactoryKey = "ProdFactory";
 
-    private readonly List<IDisposable> _disposables = [];
-
-    [AfterScenario("production", "safe-defaults")]
-    public void Cleanup()
-    {
-        foreach (var disposable in _disposables)
-        {
-            disposable.Dispose();
-        }
-
-        _disposables.Clear();
-    }
-
     [Given(@"初始化已登入的正式環境伺服器")]
     public void Given初始化已登入的正式環境伺服器()
     {
@@ -61,11 +48,12 @@ public class 正式環境預設值Step : Steps
     [Given(@"初始化開發環境伺服器")]
     public void Given初始化開發環境伺服器()
     {
-        var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder => builder.UseEnvironment("Development"));
-        _disposables.Add(factory);
+        var rawFactory = this.ScenarioContext.TrackDisposable(new WebApplicationFactory<Program>());
+        var factory = this.ScenarioContext.TrackDisposable(
+            rawFactory.WithWebHostBuilder(builder => builder.UseEnvironment("Development")));
+        var client = this.ScenarioContext.TrackDisposable(factory.CreateClient());
         this.ScenarioContext.SetTestServer(factory);
-        this.ScenarioContext.SetHttpClient(factory.CreateClient());
+        this.ScenarioContext.SetHttpClient(client);
         this.ScenarioContext.SetServiceProvider(factory.Services);
     }
 
@@ -73,11 +61,12 @@ public class 正式環境預設值Step : Steps
     public void Given初始化未登入的測試伺服器()
     {
         // 使用未設定假登入的伺服器測試 401 回應是否帶有 TraceId
-        var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder => builder.UseEnvironment("Production"));
-        _disposables.Add(factory);
+        var rawFactory = this.ScenarioContext.TrackDisposable(new WebApplicationFactory<Program>());
+        var factory = this.ScenarioContext.TrackDisposable(
+            rawFactory.WithWebHostBuilder(builder => builder.UseEnvironment("Production")));
+        var client = this.ScenarioContext.TrackDisposable(factory.CreateClient());
         this.ScenarioContext.SetTestServer(factory);
-        this.ScenarioContext.SetHttpClient(factory.CreateClient());
+        this.ScenarioContext.SetHttpClient(client);
         this.ScenarioContext.SetServiceProvider(factory.Services);
     }
 
@@ -86,15 +75,16 @@ public class 正式環境預設值Step : Steps
     {
         var sink = new InMemoryLogSink();
         this.ScenarioContext.Set(sink, ProdSinkKey);
-        var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
+        var rawFactory = this.ScenarioContext.TrackDisposable(new WebApplicationFactory<Program>());
+        var factory = this.ScenarioContext.TrackDisposable(
+            rawFactory.WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Production");
                 builder.ConfigureTestServices(services => services.AddSingleton<ILogEventSink>(sink));
-            });
-        _disposables.Add(factory);
+            }));
+        var client = this.ScenarioContext.TrackDisposable(factory.CreateClient());
         this.ScenarioContext.SetTestServer(factory);
-        this.ScenarioContext.SetHttpClient(factory.CreateClient());
+        this.ScenarioContext.SetHttpClient(client);
         this.ScenarioContext.SetServiceProvider(factory.Services);
     }
 
@@ -140,13 +130,13 @@ public class 正式環境預設值Step : Steps
         try
         {
             Environment.SetEnvironmentVariable("SYS_SEQ_URL", seqUrl);
-            var factory = new WebApplicationFactory<Program>()
-                .WithWebHostBuilder(builder =>
+            var rawFactory = this.ScenarioContext.TrackDisposable(new WebApplicationFactory<Program>());
+            var factory = this.ScenarioContext.TrackDisposable(
+                rawFactory.WithWebHostBuilder(builder =>
                 {
                     builder.UseEnvironment("Production");
                     builder.UseSetting("SYS_SEQ_URL", seqUrl ?? "");
-                });
-            _disposables.Add(factory);
+                }));
             this.ScenarioContext.Set(factory, ProdFactoryKey);
             // 觸發 Host 建立
             _ = factory.Services;
@@ -160,9 +150,10 @@ public class 正式環境預設值Step : Steps
     [When(@"以同一 externalApi 用戶端依序以 TraceId ""(.*)"" 與 ""(.*)"" 發送請求")]
     public async Task When以同一ExternalApi用戶端依序發送請求(string traceId1, string traceId2)
     {
-        var capturingHandler = new CapturingPrimaryHandler();
-        var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
+        var capturingHandler = this.ScenarioContext.TrackDisposable(new CapturingPrimaryHandler());
+        var rawFactory = this.ScenarioContext.TrackDisposable(new WebApplicationFactory<Program>());
+        var factory = this.ScenarioContext.TrackDisposable(
+            rawFactory.WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Testing");
                 builder.ConfigureTestServices(services =>
@@ -170,13 +161,12 @@ public class 正式環境預設值Step : Steps
                     services.AddHttpClient("externalApi")
                         .ConfigurePrimaryHttpMessageHandler(() => capturingHandler);
                 });
-            });
-        _disposables.Add(factory);
+            }));
 
         using var scope = factory.Services.CreateScope();
         var setter = scope.ServiceProvider.GetRequiredService<IContextSetter<TraceContext>>();
         var httpClientFactory = scope.ServiceProvider.GetRequiredService<IHttpClientFactory>();
-        var client = httpClientFactory.CreateClient("externalApi");
+        var client = this.ScenarioContext.TrackDisposable(httpClientFactory.CreateClient("externalApi"));
 
         setter.Set(new TraceContext { TraceId = traceId1, UserId = "yao" });
         await client.GetAsync("/ping");
@@ -319,8 +309,9 @@ public class 正式環境預設值Step : Steps
 
     private void CreateAuthenticatedProductionFactory(Action<IServiceCollection> configureTestServices)
     {
-        var factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
+        var rawFactory = this.ScenarioContext.TrackDisposable(new WebApplicationFactory<Program>());
+        var factory = this.ScenarioContext.TrackDisposable(
+            rawFactory.WithWebHostBuilder(builder =>
             {
                 builder.UseEnvironment("Production");
                 builder.ConfigureTestServices(services =>
@@ -328,10 +319,10 @@ public class 正式環境預設值Step : Steps
                     services.AddSingleton<IStartupFilter>(new TestAuthStartupFilter("yao"));
                     configureTestServices(services);
                 });
-            });
-        _disposables.Add(factory);
+            }));
+        var client = this.ScenarioContext.TrackDisposable(factory.CreateClient());
         this.ScenarioContext.SetTestServer(factory);
-        this.ScenarioContext.SetHttpClient(factory.CreateClient());
+        this.ScenarioContext.SetHttpClient(client);
         this.ScenarioContext.SetServiceProvider(factory.Services);
     }
 

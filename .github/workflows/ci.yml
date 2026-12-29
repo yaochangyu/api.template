@@ -90,6 +90,7 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-nuget-
       - run: ./scripts/check.sh integration
+      # 註：範本僅使用測試假資料與一次性容器；若下游衍生專案改連共享測試環境或帶入真實測試資料，須關閉 EnableSensitiveDataLogging 或停用 TRX 上傳
       - name: Upload integration test results
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -114,4 +115,22 @@ jobs:
           key: ${{ runner.os }}-nuget-${{ hashFiles('dotnet-project-template/src/be/Directory.Packages.props', 'dotnet-project-template/src/be/**/*.csproj') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
-      - run: ./scripts/check.sh quickstart
+      - name: Install go-task (pinned version with SHA256 verification)
+        run: |
+          TASK_VERSION="v3.42.1"
+          TASK_SHA256="05b41f97e655f56cc8a7617106622dbfb5f647d13ec6013ff7719bc80b52746c"
+          curl -fsSL "https://github.com/go-task/task/releases/download/${TASK_VERSION}/task_linux_amd64.tar.gz" -o /tmp/task.tar.gz
+          echo "${TASK_SHA256}  /tmp/task.tar.gz" | sha256sum -c -
+          mkdir -p "${HOME}/.local/bin"
+          tar -xzf /tmp/task.tar.gz -C "${HOME}/.local/bin" task
+          rm -f /tmp/task.tar.gz
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
+      - name: Verify quickstart (task dev)
+        env:
+          REQUIRE_TASK: "1"
+          QUICKSTART_PATH_MODE: task
+        run: ./scripts/check.sh quickstart
+      - name: Verify quickstart (no-task)
+        env:
+          QUICKSTART_PATH_MODE: no-task
+        run: ./scripts/check.sh quickstart

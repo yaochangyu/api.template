@@ -22,7 +22,7 @@ public class Failure
     /// <summary>
     /// 錯誤訊息
     /// </summary>
-    public string Message { get; init; } = string.Empty;
+    public string? Message { get; init; }
 
     /// <summary>
     /// 錯誤發生時的資料（禁止放入 Exception 與敏感資料）

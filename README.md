@@ -82,6 +82,8 @@ A comprehensive .NET WebAPI development template implementing **Clean Architectu
    ./scripts/check.sh all   # or ./scripts/check.sh fast for quick checks without Docker
    ```
 
+   > **Docker connection (`DOCKER_HOST`)**: Testcontainers auto-detects the local Docker socket / named pipe by default. If your environment only exposes Docker over TCP (e.g., `tcp://127.0.0.1:2375`) or uses a remote Docker daemon, set `DOCKER_HOST=tcp://<host>:2375` before running tests (or configure `docker.host` in `~/.testcontainers.properties`).
+
 ## 📁 Directory Structure
 
 ```

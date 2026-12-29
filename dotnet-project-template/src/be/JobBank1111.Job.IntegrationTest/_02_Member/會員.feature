@@ -328,3 +328,44 @@ Feature: 會員查詢與新增
         Then 預期回傳內容中路徑 "$.code" 的"字串等於" "Unknown"
         Then 預期回應內容不包含 "private@example.com"
         Then 預期回應內容不包含 "姓名超過"
+
+    Scenario Outline: 資料庫 Email 為 NULL 時 v1 與 v2 offset 皆回傳 null
+        Given 資料庫已存在 Member 資料
+            | Id | Name | Age |
+            | 1  | yao1 | 18  |
+        When 調用端發送 "GET" 請求至 "api/<Ver>/members:offset"
+        Then 預期得到 HttpStatusCode 為 "200"
+        Then 預期回傳內容為
+        """
+        {
+          "items": [
+            { "id": "1", "name": "yao1", "age": 18 }
+          ],
+          "pageIndex": 0, "totalPages": 1, "hasPreviousPage": false, "hasNextPage": false
+        }
+        """
+
+        Examples:
+            | Ver |
+            | v1  |
+            | v2  |
+
+    Scenario Outline: 資料庫 Email 為 NULL 時 v1 與 v2 cursor 皆回傳 null
+        Given 資料庫已存在 Member 資料
+            | Id | Name | Age |
+            | 1  | yao1 | 18  |
+        When 調用端發送 "GET" 請求至 "api/<Ver>/members:cursor"
+        Then 預期得到 HttpStatusCode 為 "200"
+        Then 預期回傳內容為
+        """
+        {
+          "items": [
+            { "id": "1", "name": "yao1", "age": 18 }
+          ]
+        }
+        """
+
+        Examples:
+            | Ver |
+            | v1  |
+            | v2  |

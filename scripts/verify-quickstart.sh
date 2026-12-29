@@ -225,13 +225,40 @@ if [[ "${EN_CMD}" == *'`'* ]] || [[ "${EN_NOTASK}" == *'`'* ]]; then
 fi
 
 RUN_SCRIPT="${WORK_DIR}/run-quickstart.sh"
-if command -v task >/dev/null 2>&1; then
-    echo "[INFO] 偵測到 task ($(command -v task))，執行 README quickstart:commands 區塊"
-    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "${EN_CMD}" >"${RUN_SCRIPT}"
-else
-    echo "[WARN] 未安裝 task，本次改測 README quickstart:no-task 等效指令"
-    printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "${EN_NOTASK}" >"${RUN_SCRIPT}"
-fi
+QUICKSTART_PATH_MODE="${QUICKSTART_PATH_MODE:-auto}"
+REQUIRE_TASK="${REQUIRE_TASK:-0}"
+
+case "${QUICKSTART_PATH_MODE}" in
+    task)
+        if ! command -v task >/dev/null 2>&1; then
+            echo "[FAIL] QUICKSTART_PATH_MODE=task 需要安裝 task，但找不到 task 指令" >&2
+            exit 1
+        fi
+        echo "[INFO] 偵測到 task ($(command -v task))，執行 README quickstart:commands 區塊 (task dev)"
+        printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "${EN_CMD}" >"${RUN_SCRIPT}"
+        ;;
+    no-task)
+        echo "[INFO] 依指定模式執行 README quickstart:no-task 區塊"
+        printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "${EN_NOTASK}" >"${RUN_SCRIPT}"
+        ;;
+    auto)
+        if command -v task >/dev/null 2>&1; then
+            echo "[INFO] 偵測到 task ($(command -v task))，執行 README quickstart:commands 區塊 (task dev)"
+            printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "${EN_CMD}" >"${RUN_SCRIPT}"
+        else
+            if [[ "${REQUIRE_TASK}" == "1" ]]; then
+                echo "[FAIL] REQUIRE_TASK=1 但找不到 task 指令" >&2
+                exit 1
+            fi
+            echo "[WARN] 未驗證 task dev：本機未安裝 task，本次只驗 README quickstart:no-task 等效指令"
+            printf '%s\n' '#!/usr/bin/env bash' 'set -euo pipefail' "${EN_NOTASK}" >"${RUN_SCRIPT}"
+        fi
+        ;;
+    *)
+        echo "[FAIL] 未知 QUICKSTART_PATH_MODE=${QUICKSTART_PATH_MODE}（可用：auto | task | no-task）" >&2
+        exit 2
+        ;;
+esac
 chmod +x "${RUN_SCRIPT}"
 
 step "4/6 第一輪執行 README 快速開始指令並驗證健康檢查與會員 CRUD"

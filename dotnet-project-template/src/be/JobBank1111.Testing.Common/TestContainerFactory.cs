@@ -50,7 +50,7 @@ public class TestContainerFactory
 
     public static async Task<IContainer> CreateMockServerContainerAsync()
     {
-        var container = new ContainerBuilder("mockserver/mockserver")
+        var container = new ContainerBuilder("mockserver/mockserver:5.15.0")
             .WithPortBinding(1080, assignRandomHostPort: true)
             .WithCleanUp(true)
             .WithAutoRemove(true)
