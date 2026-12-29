@@ -161,12 +161,18 @@ public class 資料庫Migration與索引Step : Steps
             var childCount = await dbContext.Database
                 .SqlQueryRaw<int>("SELECT COUNT(*)::int AS \"Value\" FROM \"MemberChild\"")
                 .SingleAsync();
+            childCount.Should().Be(0);
 #else
             var childCount = await dbContext.Database
                 .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM dbo.MemberChild")
                 .SingleAsync();
-#endif
             childCount.Should().Be(0);
+
+            var untrustedFkCount = await dbContext.Database
+                .SqlQueryRaw<int>("SELECT COUNT(*) AS [Value] FROM sys.foreign_keys WHERE is_not_trusted = 1")
+                .SingleAsync();
+            untrustedFkCount.Should().Be(0, "清除資料後外鍵約束必須維持受信任狀態 (WITH CHECK)");
+#endif
         }
         finally
         {

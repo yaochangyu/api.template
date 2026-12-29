@@ -6,28 +6,17 @@ public class NpgsqlGenerateScript
     {
         return @"
 DO $$
-DECLARE row RECORD;
-DECLARE seq TEXT;
+DECLARE tbl_list text;
 BEGIN
-  FOR row IN SELECT table_name
-    FROM information_schema.tables
-    WHERE table_type='BASE TABLE'
-    AND table_schema='public'
-    AND table_name NOT IN ('admins', 'admin_roles', '__EFMigrationsHistory') 
-  LOOP 
-    EXECUTE format('TRUNCATE TABLE %I CONTINUE IDENTITY CASCADE;', row.table_name);
-  END LOOP;
-  FOR row IN SELECT table_name
-    FROM information_schema.tables
-    WHERE table_type='BASE TABLE'
-    AND table_schema='histories'
-    AND table_name NOT IN ('admins', 'admin_roles', '__EFMigrationsHistory') 
-  LOOP 
-    EXECUTE format('TRUNCATE TABLE histories.%I CONTINUE IDENTITY CASCADE;', row.table_name);
-  END LOOP;
-  FOR seq IN (select sequencename FROM pg_sequences) LOOP
-         EXECUTE 'ALTER SEQUENCE IF EXISTS '||seq||' RESTART WITH 1;';
-  END LOOP;
+    SELECT string_agg(format('%I.%I', schemaname, tablename), ', ')
+    INTO tbl_list
+    FROM pg_tables
+    WHERE schemaname NOT IN ('pg_catalog', 'information_schema')
+      AND tablename <> '__EFMigrationsHistory';
+
+    IF tbl_list IS NOT NULL THEN
+        EXECUTE 'TRUNCATE TABLE ' || tbl_list || ' RESTART IDENTITY CASCADE';
+    END IF;
 END;
 $$;
 ";

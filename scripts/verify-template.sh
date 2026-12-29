@@ -115,6 +115,51 @@ run_wait_quiet() {
     fi
 }
 
+rg_scan() {
+    rg --hidden --no-ignore --glob '!.git/**' --glob '!**/bin/**' --glob '!**/obj/**' --glob '!**/TestResults/**' "$@"
+}
+
+ensure_port_free() {
+    local port="$1"
+    if python3 - "$port" <<'PY'
+import socket, sys
+port = int(sys.argv[1])
+for family, addr in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+    try:
+        with socket.socket(family, socket.SOCK_STREAM) as s:
+            s.settimeout(0.5)
+            if s.connect_ex((addr, port)) == 0:
+                sys.exit(1)
+    except OSError:
+        pass
+PY
+    then
+        return 0
+    fi
+    echo "[FAIL] 本機通訊埠 ${port} 已被佔用，請改用未被佔用的埠號" >&2
+    return 1
+}
+
+derive_db_name() {
+    python3 - "$1" <<'PY'
+import re, sys
+s = re.sub(r'[^A-Za-z0-9]+', '_', sys.argv[1]).strip('_').lower()
+if not s or s[0].isdigit():
+    s = 'db_' + s
+print(s)
+PY
+}
+
+derive_compose_name() {
+    python3 - "$1" <<'PY'
+import re, sys
+s = re.sub(r'[^A-Za-z0-9]+', '-', sys.argv[1]).strip('-').lower()
+if not s or s[0].isdigit():
+    s = 'app-' + s
+print(s)
+PY
+}
+
 install_template_isolated() {
     local hive_dir="$1"
     step "於隔離目錄安裝範本 (${hive_dir})"
@@ -149,38 +194,46 @@ check_no_residue() {
     local out_dir="$1"
     local db="$2"
     local redis_mode="$3"
+    local proj_name="${4:-Acme.Shop-Api}"
 
-    step "檢查殘留與排除檔案 (${db}, ${redis_mode})"
+    step "檢查殘留與排除檔案 (${proj_name}, ${db}, ${redis_mode})"
 
-    # 1. 不含 JobBank1111 任何變形（檔名與內容）
+    # 1. 不含 JobBank1111 任何變形與預設寫死名稱（檔名與內容，含隱藏檔如 .refitter）
     if find "${out_dir}" \( -iname '*jobbank1111*' -o -iname '*job1111*' \) | grep -q .; then
         echo "[FAIL] 產出檔名或資料夾仍包含 JobBank1111/Job1111" >&2
         find "${out_dir}" \( -iname '*jobbank1111*' -o -iname '*job1111*' \) >&2
         return 1
     fi
-    if rg -i -n "jobbank1111|job1111" "${out_dir}" --glob '!**/bin/**' --glob '!**/obj/**' >/dev/null 2>&1; then
-        echo "[FAIL] 產出檔案內容仍包含 JobBank1111/Job1111" >&2
-        rg -i -n "jobbank1111|job1111" "${out_dir}" --glob '!**/bin/**' --glob '!**/obj/**' | head -n 20 >&2
+    if rg_scan -i -n "jobbank1111|job1111|Database=Member\b|SecretMemberDb" "${out_dir}" >/dev/null 2>&1; then
+        echo "[FAIL] 產出檔案內容仍包含 JobBank1111/Job1111/Database=Member/SecretMemberDb" >&2
+        rg_scan -i -n "jobbank1111|job1111|Database=Member\b|SecretMemberDb" "${out_dir}" | head -n 20 >&2
         return 1
     fi
 
-    # 2. 不含不該帶的檔案
-    for forbidden in ".archive" "health-check" "tree.md" ".scratch" ".template.config" "env/local.env"; do
+    # 2. 不得殘留未處理的條件指令
+    if rg_scan -n '^\s*(#if\b|#else\b|#elif\b|#endif\b|<!--#if\b|<!--#else\b|<!--#endif\b)' "${out_dir}" >/dev/null 2>&1; then
+        echo "[FAIL] 產出檔案仍含未處理的條件編譯指令" >&2
+        rg_scan -n '^\s*(#if\b|#else\b|#elif\b|#endif\b|<!--#if\b|<!--#else\b|<!--#endif\b)' "${out_dir}" | head -n 20 >&2
+        return 1
+    fi
+
+    # 3. 不含不該帶的檔案與目錄
+    for forbidden in ".archive" "health-check" "tree.md" ".scratch" ".template.config" "env/local.env" ".github" "scripts" ".claude"; do
         if [[ -e "${out_dir}/${forbidden}" ]]; then
             echo "[FAIL] 產出專案不應包含 ${forbidden}" >&2
             return 1
         fi
     done
 
-    # 3. 不含未選資料庫殘留
+    # 4. 不含未選資料庫殘留
     if [[ "${db}" == "sqlserver" ]]; then
         if [[ -d "${out_dir}/src/be" ]] && find "${out_dir}" -path '*/Migrations/Postgres*' | grep -q .; then
             echo "[FAIL] sqlserver 組合不應包含 Migrations/Postgres" >&2
             return 1
         fi
-        if rg -i -n "Npgsql|Testcontainers\.PostgreSql|UseNpgsql|PostgresException|NpgsqlGenerateScript" "${out_dir}" --glob '!**/bin/**' --glob '!**/obj/**' >/dev/null 2>&1; then
+        if rg_scan -i -n "Npgsql|Testcontainers\.PostgreSql|UseNpgsql|IsNpgsql|PostgresException|NpgsqlGenerateScript|postgres|pg_indexes|pg_constraint|timestamptz|case_insensitive" "${out_dir}" >/dev/null 2>&1; then
             echo "[FAIL] sqlserver 組合仍含 PostgreSQL 殘留" >&2
-            rg -i -n "Npgsql|Testcontainers\.PostgreSql|UseNpgsql|PostgresException|NpgsqlGenerateScript" "${out_dir}" --glob '!**/bin/**' --glob '!**/obj/**' | head -n 20 >&2
+            rg_scan -i -n "Npgsql|Testcontainers\.PostgreSql|UseNpgsql|IsNpgsql|PostgresException|NpgsqlGenerateScript|postgres|pg_indexes|pg_constraint|timestamptz|case_insensitive" "${out_dir}" | head -n 20 >&2
             return 1
         fi
         if grep -qE '^\s*postgres:' "${out_dir}/docker-compose.yml" 2>/dev/null; then
@@ -192,9 +245,9 @@ check_no_residue() {
             echo "[FAIL] postgres 組合不應包含 Migrations/SqlServer" >&2
             return 1
         fi
-        if rg -i -n "EntityFrameworkCore\.SqlServer|Microsoft\.Data\.SqlClient|Testcontainers\.MsSql|UseSqlServer|SqlException|SqlServerGenerateScript" "${out_dir}" --glob '!**/bin/**' --glob '!**/obj/**' >/dev/null 2>&1; then
+        if rg_scan -i -n "EntityFrameworkCore\.SqlServer|Microsoft\.Data\.SqlClient|Testcontainers\.MsSql|UseSqlServer|IsSqlServer|SqlException|SqlServerGenerateScript|mssql|sqlserver|sp_rename|sys\.indexes|DBCC CHECKIDENT|TrustServerCertificate" "${out_dir}" >/dev/null 2>&1; then
             echo "[FAIL] postgres 組合仍含 SQL Server 殘留" >&2
-            rg -i -n "EntityFrameworkCore\.SqlServer|Microsoft\.Data\.SqlClient|Testcontainers\.MsSql|UseSqlServer|SqlException|SqlServerGenerateScript" "${out_dir}" --glob '!**/bin/**' --glob '!**/obj/**' | head -n 20 >&2
+            rg_scan -i -n "EntityFrameworkCore\.SqlServer|Microsoft\.Data\.SqlClient|Testcontainers\.MsSql|UseSqlServer|IsSqlServer|SqlException|SqlServerGenerateScript|mssql|sqlserver|sp_rename|sys\.indexes|DBCC CHECKIDENT|TrustServerCertificate" "${out_dir}" | head -n 20 >&2
             return 1
         fi
         if grep -qE '^\s*mssql:' "${out_dir}/docker-compose.yml" 2>/dev/null; then
@@ -203,11 +256,11 @@ check_no_residue() {
         fi
     fi
 
-    # 4. 不含未選 Redis 殘留
+    # 5. 不含未選 Redis 殘留
     if [[ "${redis_mode}" == "no-redis" ]]; then
-        if rg -i -n "StackExchangeRedis|StackExchange\.Redis|Testcontainers\.Redis|RedisCacheProvider|CacheProviderRedisTest|SYS_REDIS_URL" "${out_dir}" --glob '!**/bin/**' --glob '!**/obj/**' >/dev/null 2>&1; then
+        if rg_scan -i -n "StackExchangeRedis|StackExchange\.Redis|Testcontainers\.Redis|RedisCacheProvider|CacheProviderRedisTest|SYS_REDIS_URL|RedisHealthCheck|AddStackExchangeRedisCache|redis-cli|redis-start|redis-admin|CacheProviderType|FLUSHDB" "${out_dir}" >/dev/null 2>&1; then
             echo "[FAIL] no-redis 組合仍含 Redis 殘留" >&2
-            rg -i -n "StackExchangeRedis|StackExchange\.Redis|Testcontainers\.Redis|RedisCacheProvider|CacheProviderRedisTest|SYS_REDIS_URL" "${out_dir}" --glob '!**/bin/**' --glob '!**/obj/**' | head -n 20 >&2
+            rg_scan -i -n "StackExchangeRedis|StackExchange\.Redis|Testcontainers\.Redis|RedisCacheProvider|CacheProviderRedisTest|SYS_REDIS_URL|RedisHealthCheck|AddStackExchangeRedisCache|redis-cli|redis-start|redis-admin|CacheProviderType|FLUSHDB" "${out_dir}" | head -n 20 >&2
             return 1
         fi
         if grep -qE '^\s*(redis|redis-admin):' "${out_dir}/docker-compose.yml" 2>/dev/null; then
@@ -215,6 +268,60 @@ check_no_residue() {
             return 1
         fi
     fi
+}
+
+check_project_paths_and_env() {
+    local out_dir="$1"
+    local proj_name="$2"
+
+    step "檢查 Taskfile / README 路徑與 local.env.example (${proj_name})"
+
+    local expected_db expected_compose
+    expected_db="$(derive_db_name "${proj_name}")"
+    expected_compose="$(derive_compose_name "${proj_name}")"
+
+    local env_file="${out_dir}/env/local.env.example"
+    if [[ ! -f "${env_file}" ]]; then
+        echo "[FAIL] 缺少 ${env_file}" >&2
+        return 1
+    fi
+    if ! grep -qE "^COMPOSE_PROJECT_NAME=${expected_compose}$" "${env_file}"; then
+        echo "[FAIL] ${env_file} 缺少預期 COMPOSE_PROJECT_NAME=${expected_compose}" >&2
+        return 1
+    fi
+    if ! grep -qE "Database=${expected_db}(;|$)" "${env_file}"; then
+        echo "[FAIL] ${env_file} 缺少預期 Database=${expected_db}" >&2
+        return 1
+    fi
+
+    python3 - "${out_dir}" <<'PY'
+import pathlib, re, sys
+
+out_dir = pathlib.Path(sys.argv[1])
+targets = [out_dir / "Taskfile.yml", out_dir / "README.md", out_dir / "README.zh-TW.md"]
+checked = 0
+missing = []
+
+pattern = re.compile(r'(?:src/be/[^\s"`\'<>]+\.(?:sln|csproj))')
+for file in targets:
+    if not file.is_file():
+        continue
+    text = file.read_text(encoding="utf-8")
+    for match in pattern.findall(text):
+        checked += 1
+        candidate = out_dir / match
+        if not candidate.is_file():
+            missing.append(f"{file.name}: {match}")
+
+if checked == 0:
+    print("[FAIL] Taskfile.yml 與 README 內未找到任何 src/be/*.sln 或 *.csproj 路徑", file=sys.stderr)
+    sys.exit(1)
+if missing:
+    print("[FAIL] Taskfile.yml 或 README 引用的專案路徑不存在：", file=sys.stderr)
+    for m in missing:
+        print(f"  {m}", file=sys.stderr)
+    sys.exit(1)
+PY
 }
 
 build_zero_warnings() {
@@ -232,17 +339,73 @@ build_zero_warnings() {
 assert_tests_pass_nonempty() {
     local csproj="$1"
     local label="$2"
-    local log_file
-    log_file="$(mktemp "${WORK_DIR}/test-${label}.XXXXXX.log")"
-    timeout 300 dotnet test "${csproj}" --no-build | tee "${log_file}"
-    if ! grep -qE "Passed: *[1-9][0-9]*" "${log_file}"; then
-        echo "[FAIL] ${label} 測試通過數須大於 0" >&2
+    local db="$3"
+    local redis_mode="$4"
+    local trx_dir="${WORK_DIR}/trx-${label}"
+    mkdir -p "${trx_dir}"
+
+    timeout 300 dotnet test "${csproj}" --no-build --results-directory "${trx_dir}" --logger "trx;LogFileName=results.trx"
+
+    local trx_file="${trx_dir}/results.trx"
+    if [[ ! -f "${trx_file}" ]]; then
+        echo "[FAIL] ${label} 找不到測試報告 ${trx_file}" >&2
         return 1
     fi
-    if grep -qE "Failed: *[1-9][0-9]*" "${log_file}"; then
-        echo "[FAIL] ${label} 有失敗測試" >&2
-        return 1
-    fi
+
+    python3 - "${trx_file}" "${label}" "${db}" "${redis_mode}" <<'PY'
+import sys
+import xml.etree.ElementTree as ET
+
+trx_path, label, db, redis_mode = sys.argv[1:5]
+tree = ET.parse(trx_path)
+root = tree.getroot()
+ns = {"t": "http://microsoft.com/schemas/VisualStudio/TeamTest/2010"}
+
+counters = root.find(".//t:ResultSummary/t:Counters", ns)
+if counters is None:
+    print(f"[FAIL] {label} TRX 缺少 Counters", file=sys.stderr)
+    sys.exit(1)
+
+passed = int(counters.attrib.get("passed", "0"))
+failed = int(counters.attrib.get("failed", "0"))
+skipped = int(counters.attrib.get("notExecuted", "0"))
+
+if failed != 0:
+    print(f"[FAIL] {label} 有失敗測試 (failed={failed})", file=sys.stderr)
+    sys.exit(1)
+if skipped != 0:
+    print(f"[FAIL] {label} 有被略過測試 (skipped={skipped})", file=sys.stderr)
+    sys.exit(1)
+if passed <= 0:
+    print(f"[FAIL] {label} 測試通過數須大於 0", file=sys.stderr)
+    sys.exit(1)
+
+passed_names = [
+    r.attrib.get("testName", "")
+    for r in root.findall(".//t:UnitTestResult", ns)
+    if r.attrib.get("outcome") == "Passed"
+]
+
+required = []
+if label == "unit":
+    required.append("寫讀快取資料_Json_Memory")
+elif label == "integration":
+    required.extend([
+        "存在參照 Member 的外鍵資料表時仍可清除全部測試資料",
+        "不相關的唯一索引衝突不回報為 Email 重複",
+    ])
+    if redis_mode == "redis":
+        required.append("CacheProviderRedisTest")
+    else:
+        required.append("無Redis設定時_啟動與健康檢查及分頁查詢皆正常")
+
+for req in required:
+    if not any(req in name for name in passed_names):
+        print(f"[FAIL] {label} ({db}, {redis_mode}) 必跑測試未通過或未執行：{req}", file=sys.stderr)
+        sys.exit(1)
+
+print(f"[INFO] {label} TRX 驗證通過：passed={passed}, failed={failed}, skipped={skipped}")
+PY
 }
 
 extract_marked_block() {
@@ -259,6 +422,18 @@ extract_marked_block() {
     ' "${file}"
 }
 
+verify_compose_health() {
+    local out_dir="$1"
+    local cid status
+    for cid in $(cd "${out_dir}" && docker compose -p "${COMPOSE_PROJECT_NAME}" ps -q); do
+        status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${cid}")"
+        if [[ "${status}" != "healthy" ]] && [[ "${status}" != "running" ]]; then
+            echo "[FAIL] Compose 容器 ${cid:0:12} 狀態異常: ${status}" >&2
+            return 1
+        fi
+    done
+}
+
 verify_readme_quickstart() {
     local out_dir="$1"
     local db="$2"
@@ -267,6 +442,18 @@ verify_readme_quickstart() {
 
     step "依產出專案 README 啟動並驗證健康檢查與會員 CRUD (${db}, ${redis_mode})"
     ACTIVE_PROJECT_DIR="${out_dir}"
+
+    ensure_port_free "${API_PORT}"
+    ensure_port_free "${SEQ_PORT}"
+    if [[ "${db}" == "sqlserver" ]]; then
+        ensure_port_free "${SQL_PORT}"
+    else
+        ensure_port_free "${POSTGRES_PORT}"
+    fi
+    if [[ "${redis_mode}" == "redis" ]]; then
+        ensure_port_free "${REDIS_PORT}"
+        ensure_port_free "${REDIS_ADMIN_PORT}"
+    fi
 
     local readme_file="${out_dir}/README.md"
     if [[ ! -f "${readme_file}" ]]; then
@@ -333,6 +520,16 @@ verify_readme_quickstart() {
         return 1
     fi
 
+    verify_compose_health "${out_dir}"
+
+    if [[ "${db}" == "sqlserver" ]] && [[ "${ready_body}" != *'"sqlserver"'* ]]; then
+        echo "[FAIL] sqlserver 模式 /health/ready 應包含 sqlserver 檢查: ${ready_body}" >&2
+        return 1
+    fi
+    if [[ "${db}" == "postgres" ]] && [[ "${ready_body}" != *'"postgres"'* ]]; then
+        echo "[FAIL] postgres 模式 /health/ready 應包含 postgres 檢查: ${ready_body}" >&2
+        return 1
+    fi
     if [[ "${redis_mode}" == "redis" ]] && [[ "${ready_body}" != *'"redis"'* ]]; then
         echo "[FAIL] redis 模式 /health/ready 應包含 redis 檢查: ${ready_body}" >&2
         return 1
@@ -382,7 +579,8 @@ if [[ "${MODE}" == "fast" ]]; then
         redis_mode="${combo##*:}"
         out_dir="${WORK_DIR}/out-${db}-${redis_mode}"
         generate_project "${HIVE_DIR}" "Acme.Shop-Api" "${db}" "${redis_mode}" "${out_dir}"
-        check_no_residue "${out_dir}" "${db}" "${redis_mode}"
+        check_no_residue "${out_dir}" "${db}" "${redis_mode}" "Acme.Shop-Api"
+        check_project_paths_and_env "${out_dir}" "Acme.Shop-Api"
         build_zero_warnings "${out_dir}"
     done
 
@@ -390,7 +588,8 @@ if [[ "${MODE}" == "fast" ]]; then
     for proj_name in "Acme.Shop" "my-app" "123App"; do
         out_dir="${WORK_DIR}/name-${proj_name}"
         generate_project "${HIVE_DIR}" "${proj_name}" "${DB_CHOICE:-sqlserver}" "${REDIS_CHOICE:-redis}" "${out_dir}"
-        check_no_residue "${out_dir}" "${DB_CHOICE:-sqlserver}" "${REDIS_CHOICE:-redis}"
+        check_no_residue "${out_dir}" "${DB_CHOICE:-sqlserver}" "${REDIS_CHOICE:-redis}" "${proj_name}"
+        check_project_paths_and_env "${out_dir}" "${proj_name}"
         build_zero_warnings "${out_dir}"
     done
 
@@ -401,17 +600,18 @@ fi
 # 完整模式
 OUT_DIR="${WORK_DIR}/Acme.Shop-Api"
 generate_project "${HIVE_DIR}" "Acme.Shop-Api" "${DB_CHOICE}" "${REDIS_CHOICE}" "${OUT_DIR}"
-check_no_residue "${OUT_DIR}" "${DB_CHOICE}" "${REDIS_CHOICE}"
+check_no_residue "${OUT_DIR}" "${DB_CHOICE}" "${REDIS_CHOICE}" "Acme.Shop-Api"
+check_project_paths_and_env "${OUT_DIR}" "Acme.Shop-Api"
 build_zero_warnings "${OUT_DIR}"
 
 step "執行單元測試 (${DB_CHOICE}, ${REDIS_CHOICE})"
 UNIT_CSPROJ="$(find "${OUT_DIR}/src/be" -name '*.Job.Test.csproj' | head -n 1)"
-assert_tests_pass_nonempty "${UNIT_CSPROJ}" "unit"
+assert_tests_pass_nonempty "${UNIT_CSPROJ}" "unit" "${DB_CHOICE}" "${REDIS_CHOICE}"
 
 step "執行整合測試 (${DB_CHOICE}, ${REDIS_CHOICE})"
 run_wait_quiet
 INT_CSPROJ="$(find "${OUT_DIR}/src/be" -name '*.Job.IntegrationTest.csproj' | head -n 1)"
-assert_tests_pass_nonempty "${INT_CSPROJ}" "integration"
+assert_tests_pass_nonempty "${INT_CSPROJ}" "integration" "${DB_CHOICE}" "${REDIS_CHOICE}"
 
 verify_readme_quickstart "${OUT_DIR}" "${DB_CHOICE}" "${REDIS_CHOICE}"
 echo "[PASS] verify-template.sh (${DB_CHOICE}, ${REDIS_CHOICE}) 完整驗證通過"
