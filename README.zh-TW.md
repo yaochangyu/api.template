@@ -23,16 +23,24 @@ git clone --depth 1 https://github.com/yaochangyu/api.template.git "$HOME\.cache
 dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
 ```
 
-### 固定版本（tag 或 commit）
+### 固定版本（commit）
+
+本 repo 沒有 tag，以 commit SHA 固定版本（`git clone --branch` 不接受 SHA）。快取資料夾須尚未存在：
 
 **macOS / Linux (bash / zsh)**
 ```bash
-git clone --depth 1 --branch v1.0.0 https://github.com/yaochangyu/api.template.git ~/.cache/api-template && dotnet new install ~/.cache/api-template/dotnet-project-template
+git init ~/.cache/api-template && cd ~/.cache/api-template &&
+git remote add origin https://github.com/yaochangyu/api.template.git &&
+git fetch --depth 1 origin <commit-sha> && git checkout FETCH_HEAD &&
+dotnet new install ~/.cache/api-template/dotnet-project-template
 ```
 
 **Windows (PowerShell)**
 ```powershell
-git clone --depth 1 --branch v1.0.0 https://github.com/yaochangyu/api.template.git "$HOME\.cache\api-template"
+git init "$HOME\.cache\api-template"
+git -C "$HOME\.cache\api-template" remote add origin https://github.com/yaochangyu/api.template.git
+git -C "$HOME\.cache\api-template" fetch --depth 1 origin <commit-sha>
+git -C "$HOME\.cache\api-template" checkout FETCH_HEAD
 dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
 ```
 
@@ -74,6 +82,33 @@ dotnet new uninstall ~/.cache/api-template/dotnet-project-template
 ```powershell
 dotnet new uninstall "$HOME\.cache\api-template\dotnet-project-template"
 ```
+
+## 🤖 用 skill 建立專案與開發
+
+### 安裝 `project-init`
+
+`project-init` 是單一資料夾的 skill，複製到 `~/.claude/skills/`（個人）或任一專案的 `.claude/skills/` 即可使用。以下假設已照上面的步驟 clone 到快取資料夾；更新時重跑同一指令。
+
+**macOS / Linux (bash / zsh)**
+```bash
+mkdir -p ~/.claude/skills && cp -r ~/.cache/api-template/.claude/skills/project-init ~/.claude/skills/
+```
+
+**Windows (PowerShell)**
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
+Copy-Item -Recurse -Force "$HOME\.cache\api-template\.claude\skills\project-init" "$HOME\.claude\skills\"
+```
+
+### 使用
+
+在任意目錄開啟 Claude Code，輸入 `/project-init`，或直接說「建立一個新的 Web API 專案，名稱 Acme.Shop，用 PostgreSQL、不要 Redis」。它會檢查環境、產生專案，並實際編譯、測試、啟動到健康檢查通過才回報完成。需要 .NET 10 SDK、Git 與 Docker。
+
+來源與快取位置可用環境變數 `API_TEMPLATE_REPO`、`API_TEMPLATE_DIR` 覆寫。PowerShell 指令尚未在 Windows 上實測。
+
+### 在產出的專案裡開發
+
+專案帶有 `CLAUDE.md`、`CODING_STANDARDS.md` 與 8 個 skill（`api-development`、`handler`、`repository-design`、`error-handling`、`middleware`、`ef-core`、`caching-strategy`、`bdd-testing`），在專案目錄開啟 Claude Code 即可使用。
 
 ## 📋 快速開始
 
@@ -161,22 +196,14 @@ dotnet new uninstall "$HOME\.cache\api-template\dotnet-project-template"
 
 ```
 api.template/
-├── .claude/                          # 開發工具與 AI 助理指南
-│   ├── CLAUDE.md                     # AI 助理行為規則與計畫管理
-│   ├── development-rules.md          # 開發規則與最佳實踐
-│   ├── decision-framework.md         # API 開發流程決策邏輯
-│   ├── skills/                       # 開發助手技能定義（16 個）
-│   │   ├── api-development/          # API 端點設計與決策邏輯
-│   │   ├── handler/                  # 業務邏輯層實現
-│   │   ├── repository-design/        # 資料存取層設計
-│   │   ├── error-handling/           # 統一錯誤處理模式
-│   │   ├── middleware/               # HTTP 中介軟體實現
-│   │   ├── ef-core/                  # EF Core 最佳化指南
-│   │   ├── bdd-testing/              # BDD 整合測試（Reqnroll/Gherkin）
-│   │   └── [其他 9 個技能]
-│   └── agents/                       # AI Agent 工作流（架構檢視、功能開發等）
+├── .claude/
+│   └── skills/
+│       └── project-init/             # 建立新專案的 skill（可單獨安裝）
 │
-├── dotnet-project-template/          # 主要 .NET 專案
+├── dotnet-project-template/          # 主要 .NET 專案（即產出專案的內容）
+│   ├── CLAUDE.md                     # 產出專案的 AI 助理規則
+│   ├── CODING_STANDARDS.md           # 程式審查標準
+│   ├── .claude/skills/               # 8 個開發 skill
 │   ├── src/be/                       # 後端程式碼
 │   │   ├── JobBank1111.Infrastructure/    # 共用基礎設施（快取、日誌、TraceContext）
 │   │   ├── JobBank1111.Job.Contract/      # API 契約 & 自動生成的 Client
@@ -189,14 +216,14 @@ api.template/
 │   │   └── openapi.yml               # OpenAPI 規格（Swagger）
 │   │
 │   ├── env/                          # 環境配置
-│   │   ├── .template-config.json     # 範本配置
 │   │   └── local.env.example         # 本機環境變數範例檔（複製為 local.env 使用）
 │   │
 │   ├── k8s/                          # Kubernetes 部署配置
 │   ├── docker-compose.yml            # 本機開發環境（SQL Server、Redis、Seq）
 │   └── Taskfile.yml                  # 常用任務（dev、建置、測試、Migration）
 │
-├── CLAUDE.md                         # AI 助理行為規則與計畫管理
+├── scripts/                          # 本機與 CI 共用的檢查
+├── CLAUDE.md                         # 在本 repo 工作的規則
 ├── tree.md                           # 完整檔案清單
 └── .archive/                         # 已完成的計畫文檔（用於參考）
 ```
@@ -232,16 +259,16 @@ HTTP Request
 | **API First** | API 規格已確定，自動產生 Controller | `MemberV1ControllerImpl.cs` |
 | **Code First** | 直接實作 Controller，無規格自動生成 | `MemberController.cs` |
 
-👉 詳細決策邏輯：見 [.claude/decision-framework.md](./.claude/decision-framework.md#api-開發流程決策)
+👉 兩種流程的做法：[api-development](./dotnet-project-template/.claude/skills/api-development/SKILL.md)
 
 #### 2. **其他核心概念**
 
 寫法與範例以各指南為準：
 
-- Result Pattern 與錯誤回應：[/error-handling SKILL](./.claude/skills/error-handling/SKILL.md)
-- TraceContext（請求追蹤）：[TraceContext 管理](./.claude/skills/middleware/references/tracecontext-management.md)
-- 不可變物件與分層：[開發規則](./.claude/development-rules.md)
-- 非同步 I/O：[非同步優化](./.claude/decision-framework.md#非同步優化)
+- Result Pattern 與錯誤回應：[error-handling](./dotnet-project-template/.claude/skills/error-handling/SKILL.md)
+- TraceContext（請求追蹤）與日誌：[middleware](./dotnet-project-template/.claude/skills/middleware/SKILL.md)
+- 分層與 Repository：[handler](./dotnet-project-template/.claude/skills/handler/SKILL.md)、[repository-design](./dotnet-project-template/.claude/skills/repository-design/SKILL.md)
+- 非同步 I/O：[handler 的非同步一節](./dotnet-project-template/.claude/skills/handler/SKILL.md#非同步)
 
 #### 3. **登入驗證（範本未內建）**
 
@@ -252,7 +279,7 @@ HTTP Request
 
 ### 典型的 API 端點實現流程
 
-假設要實作「取得會員列表」端點：
+在產出的專案（或於 `dotnet-project-template/` 目錄開啟 Claude Code）中使用這些 skill。假設要實作「取得會員列表」端點：
 
 1. **選擇開發方式**（API First 或 Code First）
    ```bash
@@ -271,7 +298,7 @@ HTTP Request
 
 4. **實作 Controller**
    ```bash
-   /handler   # 同時產生 Controller 參考
+   /api-development
    ```
 
 5. **實作 BDD 測試**
@@ -287,23 +314,16 @@ HTTP Request
 
 ## 📖 進階指南
 
-根據工作項查閱對應文檔：
-
-| 工作項 | 相關文檔 | 位置 |
-|--------|--------|------|
-| 理解開發工作流 | AI 助理行為規則與 SKILL 使用指南 | [CLAUDE.md](./CLAUDE.md) |
-| 設計 API 端點 | API 開發決策框架 | [.claude/decision-framework.md](./.claude/decision-framework.md) |
-| 實作 Controller | 開發規則與最佳實踐 | [.claude/development-rules.md](./.claude/development-rules.md) |
-| 撰寫整合測試 | BDD 測試指南 | [.claude/skills/bdd-testing/SKILL.md](./.claude/skills/bdd-testing/SKILL.md) |
-| 快取設計 | 快取策略決策 | [.claude/decision-framework.md#快取策略設計](./.claude/decision-framework.md) |
-| 安全檢查 | 安全掃描工具 | [.claude/skills/security-*](./.claude/skills/) |
-
-## 📚 重要文檔
-
-- **[CLAUDE.md](./CLAUDE.md)** — AI 助理行為規則、計畫管理流程、進階主題索引
-- **[.claude/development-rules.md](./.claude/development-rules.md)** — 開發規則與最佳實踐
-- **[CODING_STANDARDS.md](./CODING_STANDARDS.md)** — 程式審查標準
-- **[dotnet-project-template/docs/development/reqnroll-best-practices.md](./dotnet-project-template/docs/development/reqnroll-best-practices.md)** — BDD/Gherkin 測試指南
+| 工作項 | 文件 |
+|--------|------|
+| 在本 repo 改範本 | [CLAUDE.md](./CLAUDE.md) |
+| 產出專案的開發規則 | [dotnet-project-template/CLAUDE.md](./dotnet-project-template/CLAUDE.md) |
+| 設計 API 端點、Controller | [api-development](./dotnet-project-template/.claude/skills/api-development/SKILL.md) |
+| 撰寫整合測試 | [bdd-testing](./dotnet-project-template/.claude/skills/bdd-testing/SKILL.md) |
+| 快取設計 | [caching-strategy](./dotnet-project-template/.claude/skills/caching-strategy/SKILL.md) |
+| 安全檢查（不帶進產出專案） | [.claude/skills/](./.claude/skills/) 的 `security-*` |
+| 程式審查標準 | [CODING_STANDARDS.md](./CODING_STANDARDS.md) |
+| BDD/Gherkin 寫法 | [reqnroll-best-practices.md](./dotnet-project-template/docs/development/reqnroll-best-practices.md) |
 
 ## 🔧 常用命令
 
@@ -356,12 +376,11 @@ docker compose logs -f                                           # 查看容器�
 
 ## 📞 疑問與支援
 
-- 工作流疑問：查閱 [CLAUDE.md](./CLAUDE.md) 與 SKILL 文檔
-- 開發決策：參考 [.claude/decision-framework.md](./.claude/decision-framework.md)
-- 技術問題：查看 [.claude/development-rules.md](./.claude/development-rules.md)
+- 在本 repo 工作：查閱 [CLAUDE.md](./CLAUDE.md)
+- 開發決策與技術問題：查閱[產出專案的 CLAUDE.md](./dotnet-project-template/CLAUDE.md) 與各 skill
 
 ---
 
 **版本**: api.template v1.0  
-**最後更新**: 2026-07-11  
+**最後更新**: 2026-12-29  
 **文件用途**: 適合人類與 AI Agent 閱讀

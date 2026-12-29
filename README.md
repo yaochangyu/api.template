@@ -23,16 +23,24 @@ git clone --depth 1 https://github.com/yaochangyu/api.template.git "$HOME\.cache
 dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
 ```
 
-### Pin a Specific Version (tag or commit)
+### Pin a Specific Version (commit)
+
+This repository has no tags; pin by commit SHA (`git clone --branch` does not accept a SHA). The cache folder must not exist yet:
 
 **macOS / Linux (bash / zsh)**
 ```bash
-git clone --depth 1 --branch v1.0.0 https://github.com/yaochangyu/api.template.git ~/.cache/api-template && dotnet new install ~/.cache/api-template/dotnet-project-template
+git init ~/.cache/api-template && cd ~/.cache/api-template &&
+git remote add origin https://github.com/yaochangyu/api.template.git &&
+git fetch --depth 1 origin <commit-sha> && git checkout FETCH_HEAD &&
+dotnet new install ~/.cache/api-template/dotnet-project-template
 ```
 
 **Windows (PowerShell)**
 ```powershell
-git clone --depth 1 --branch v1.0.0 https://github.com/yaochangyu/api.template.git "$HOME\.cache\api-template"
+git init "$HOME\.cache\api-template"
+git -C "$HOME\.cache\api-template" remote add origin https://github.com/yaochangyu/api.template.git
+git -C "$HOME\.cache\api-template" fetch --depth 1 origin <commit-sha>
+git -C "$HOME\.cache\api-template" checkout FETCH_HEAD
 dotnet new install "$HOME\.cache\api-template\dotnet-project-template"
 ```
 
@@ -74,6 +82,33 @@ dotnet new uninstall ~/.cache/api-template/dotnet-project-template
 ```powershell
 dotnet new uninstall "$HOME\.cache\api-template\dotnet-project-template"
 ```
+
+## 🤖 Create and develop with skills
+
+### Install `project-init`
+
+`project-init` is a single-folder skill. Copy it to `~/.claude/skills/` (personal) or any project's `.claude/skills/`. The commands assume the cache clone from above; rerun them to update.
+
+**macOS / Linux (bash / zsh)**
+```bash
+mkdir -p ~/.claude/skills && cp -r ~/.cache/api-template/.claude/skills/project-init ~/.claude/skills/
+```
+
+**Windows (PowerShell)**
+```powershell
+New-Item -ItemType Directory -Force "$HOME\.claude\skills" | Out-Null
+Copy-Item -Recurse -Force "$HOME\.cache\api-template\.claude\skills\project-init" "$HOME\.claude\skills\"
+```
+
+### Use
+
+Open Claude Code in any directory and type `/project-init`, or just ask to create a new Web API project (name, database, Redis). It checks the environment, generates the project, and reports success only after build, tests, startup and health checks pass. Requires the .NET 10 SDK, Git and Docker.
+
+Override the source and cache location with `API_TEMPLATE_REPO` and `API_TEMPLATE_DIR`. The PowerShell commands have not been tested on Windows.
+
+### Develop in the generated project
+
+The project ships with `CLAUDE.md`, `CODING_STANDARDS.md` and 8 skills (`api-development`, `handler`, `repository-design`, `error-handling`, `middleware`, `ef-core`, `caching-strategy`, `bdd-testing`), written in Traditional Chinese. Open Claude Code in the project directory to use them.
 
 ## 📋 Quick Start
 
@@ -161,22 +196,14 @@ dotnet new uninstall "$HOME\.cache\api-template\dotnet-project-template"
 
 ```
 api.template/
-├── .claude/                          # Development tools & AI assistant guides
-│   ├── CLAUDE.md                     # AI assistant behavior rules & plan management
-│   ├── development-rules.md          # Development rules & best practices
-│   ├── decision-framework.md         # Decision logic for API development
-│   ├── skills/                       # Development helper skill definitions (16 total)
-│   │   ├── api-development/          # API endpoint design & decision logic
-│   │   ├── handler/                  # Business logic layer implementation
-│   │   ├── repository-design/        # Data access layer design
-│   │   ├── error-handling/           # Unified error handling patterns
-│   │   ├── middleware/               # HTTP middleware implementation
-│   │   ├── ef-core/                  # EF Core optimization guide
-│   │   ├── bdd-testing/              # BDD integration tests (Reqnroll/Gherkin)
-│   │   └── [9 other skills]
-│   └── agents/                       # AI Agent workflows (architecture review, feature development, etc.)
+├── .claude/
+│   └── skills/
+│       └── project-init/             # Skill that creates new projects (installable on its own)
 │
-├── dotnet-project-template/          # Main .NET project
+├── dotnet-project-template/          # Main .NET project (the generated project's content)
+│   ├── CLAUDE.md                     # AI assistant rules for the generated project
+│   ├── CODING_STANDARDS.md           # Code review standards
+│   ├── .claude/skills/               # 8 development skills
 │   ├── src/be/                       # Backend code
 │   │   ├── JobBank1111.Infrastructure/    # Shared infrastructure (caching, logging, TraceContext)
 │   │   ├── JobBank1111.Job.Contract/      # API contracts & auto-generated Client
@@ -189,14 +216,14 @@ api.template/
 │   │   └── openapi.yml               # OpenAPI specification (Swagger)
 │   │
 │   ├── env/                          # Environment configuration
-│   │   ├── .template-config.json     # Template configuration
 │   │   └── local.env.example         # Local environment variables template (copy to local.env)
 │   │
 │   ├── k8s/                          # Kubernetes deployment configuration
 │   ├── docker-compose.yml            # Local development environment (SQL Server, Redis, Seq)
 │   └── Taskfile.yml                  # Common tasks (dev, build, test, migrations)
 │
-├── CLAUDE.md                         # AI assistant behavior rules & plan management
+├── scripts/                          # Checks shared by local runs and CI
+├── CLAUDE.md                         # Rules for working on this repository
 ├── tree.md                           # Complete file listing
 └── .archive/                         # Completed plan documents (for reference)
 ```
@@ -232,16 +259,16 @@ Choose the appropriate development approach based on your project stage (**must 
 | **API First** | API specification is finalized, auto-generate Controller | `MemberV1ControllerImpl.cs` |
 | **Code First** | Implement Controller directly without spec auto-generation | `MemberController.cs` |
 
-👉 Detailed decision logic: see [.claude/decision-framework.md](./.claude/decision-framework.md#api-開發流程決策)
+👉 How each approach works: [api-development](./dotnet-project-template/.claude/skills/api-development/SKILL.md)
 
 #### 2. **Other Core Concepts**
 
 See the guides for usage and examples (Traditional Chinese):
 
-- Result Pattern and error responses: [/error-handling SKILL](./.claude/skills/error-handling/SKILL.md)
-- TraceContext (request tracing): [TraceContext management](./.claude/skills/middleware/references/tracecontext-management.md)
-- Immutable objects and layering: [development rules](./.claude/development-rules.md)
-- Async I/O: [async guidance](./.claude/decision-framework.md#非同步優化)
+- Result Pattern and error responses: [error-handling](./dotnet-project-template/.claude/skills/error-handling/SKILL.md)
+- TraceContext (request tracing) and logging: [middleware](./dotnet-project-template/.claude/skills/middleware/SKILL.md)
+- Layering and repositories: [handler](./dotnet-project-template/.claude/skills/handler/SKILL.md), [repository-design](./dotnet-project-template/.claude/skills/repository-design/SKILL.md)
+- Async I/O: [async section of handler](./dotnet-project-template/.claude/skills/handler/SKILL.md#非同步)
 
 #### 3. **Authentication (Not Built-in)**
 
@@ -252,7 +279,7 @@ See the guides for usage and examples (Traditional Chinese):
 
 ### Typical API Endpoint Implementation Flow
 
-Suppose you need to implement a "Get Member List" endpoint:
+Use these skills in a generated project (or open Claude Code in `dotnet-project-template/`). Suppose you need to implement a "Get Member List" endpoint:
 
 1. **Choose development approach** (API First or Code First)
    ```bash
@@ -271,7 +298,7 @@ Suppose you need to implement a "Get Member List" endpoint:
 
 4. **Implement Controller**
    ```bash
-   /handler   # Also generates Controller reference
+   /api-development
    ```
 
 5. **Implement BDD tests**
@@ -287,23 +314,16 @@ Suppose you need to implement a "Get Member List" endpoint:
 
 ## 📖 Advanced Guides
 
-Consult corresponding documentation based on your task:
-
-| Task | Related Document | Location |
-|------|---------|----------|
-| Understanding development workflow | SKILL usage guide | [CLAUDE.md](./CLAUDE.md) |
-| Designing API endpoints | API development decision framework | [.claude/decision-framework.md](./.claude/decision-framework.md) |
-| Implementing Controller | Development rules & best practices | [.claude/development-rules.md](./.claude/development-rules.md) |
-| Writing integration tests | BDD testing guide | [.claude/skills/bdd-testing/SKILL.md](./.claude/skills/bdd-testing/SKILL.md) |
-| Caching design | Caching strategy decision | [.claude/decision-framework.md#caching-strategy](./.claude/decision-framework.md) |
-| Security checks | Security scanning tools | [.claude/skills/security-*](./.claude/skills/) |
-
-## 📚 Important Documents
-
-- **[CLAUDE.md](./CLAUDE.md)** — AI assistant behavior rules, plan management, advanced topics index
-- **[.claude/development-rules.md](./.claude/development-rules.md)** — Development rules and best practices
-- **[CODING_STANDARDS.md](./CODING_STANDARDS.md)** — Code review standards (Traditional Chinese)
-- **[dotnet-project-template/docs/development/reqnroll-best-practices.md](./dotnet-project-template/docs/development/reqnroll-best-practices.md)** — BDD/Gherkin testing guide
+| Task | Document |
+|------|----------|
+| Changing the template in this repository | [CLAUDE.md](./CLAUDE.md) |
+| Development rules of the generated project | [dotnet-project-template/CLAUDE.md](./dotnet-project-template/CLAUDE.md) |
+| API endpoints and controllers | [api-development](./dotnet-project-template/.claude/skills/api-development/SKILL.md) |
+| Writing integration tests | [bdd-testing](./dotnet-project-template/.claude/skills/bdd-testing/SKILL.md) |
+| Caching design | [caching-strategy](./dotnet-project-template/.claude/skills/caching-strategy/SKILL.md) |
+| Security checks (not shipped to generated projects) | `security-*` in [.claude/skills/](./.claude/skills/) |
+| Code review standards (Traditional Chinese) | [CODING_STANDARDS.md](./CODING_STANDARDS.md) |
+| BDD/Gherkin writing | [reqnroll-best-practices.md](./dotnet-project-template/docs/development/reqnroll-best-practices.md) |
 
 ## 🔧 Common Commands
 
@@ -356,12 +376,11 @@ docker compose logs -f                                           # View containe
 
 ## 📞 Questions & Support
 
-- Workflow questions: Consult [CLAUDE.md](./CLAUDE.md) and SKILL documentation
-- Development decisions: Refer to [.claude/decision-framework.md](./.claude/decision-framework.md)
-- Technical issues: Check [.claude/development-rules.md](./.claude/development-rules.md)
+- Working on this repository: see [CLAUDE.md](./CLAUDE.md)
+- Development decisions and technical issues: see the [generated project's CLAUDE.md](./dotnet-project-template/CLAUDE.md) and its skills
 
 ---
 
 **Version**: api.template v1.0  
-**Last Updated**: 2026-07-11  
+**Last Updated**: 2026-12-29  
 **Purpose**: For both human and AI Agent reading
