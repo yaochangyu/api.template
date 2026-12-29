@@ -655,7 +655,7 @@ case "${MODE}" in
     quickstart) run_timed_case "quickstart" case_quickstart ;;
     interrupt-cleanup) run_timed_case "interrupt-cleanup" case_interrupt_cleanup ;;
     *)
-        echo "未知模式: ${MODE}（可用：fast|heavy|all|check-scripts|clean-fast|break-build|add-warning|break-unit|break-link|uncentralized-pkg|vuln-mock|unknown-target|break-quickstart|workflow-contract|lock-behavior|integration|quickstart|interrupt-cleanup）" >&2
+        echo "未知模式: ${MODE}（可用：fast|heavy|all|check-scripts|clean-fast|break-build|add-warning|break-unit|break-link|stale-redis|uncentralized-pkg|vuln-mock|unknown-target|break-quickstart|workflow-contract|lock-behavior|integration|quickstart|interrupt-cleanup）" >&2
         exit 2
         ;;
 esac

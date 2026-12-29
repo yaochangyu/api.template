@@ -136,7 +136,8 @@ public class 清除測試資料Step : Steps
     [Then(@"預期資料表的結構設定維持不變")]
     public async Task Then預期資料表的結構設定維持不變()
     {
-#if !USE_POSTGRES
+#if USE_POSTGRES
+#else
         var temporal = await CountAsync("SELECT COUNT(*) AS Value FROM sys.tables WHERE temporal_type = 2");
         temporal.Should().Be(2);
 #endif

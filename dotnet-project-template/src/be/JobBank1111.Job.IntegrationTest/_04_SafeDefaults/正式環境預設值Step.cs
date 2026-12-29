@@ -228,13 +228,16 @@ public class 正式環境預設值Step : Steps
     public async Task Then正式環境記憶體日誌應包含TraceId與狀態碼的Serilog請求日誌(string traceId, int statusCode)
     {
         var events = await this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey).WaitForRequestLogAsync();
+        // 失敗訊息只列這兩個欄位，不帶出請求內容
+        var actual = string.Join("；", events.Where(InMemoryLogSink.IsRequestLog).Select(e =>
+            $"TraceId={e.Properties.GetValueOrDefault("TraceId")}, StatusCode={e.Properties.GetValueOrDefault("StatusCode")}"));
         events.Any(e =>
             InMemoryLogSink.IsRequestLog(e)
             && e.Properties.GetValueOrDefault("TraceId") is Serilog.Events.ScalarValue { Value: string actualTraceId }
             && actualTraceId == traceId
             && e.Properties.GetValueOrDefault("StatusCode") is Serilog.Events.ScalarValue { Value: int actualStatusCode }
             && actualStatusCode == statusCode)
-            .Should().BeTrue($"應收到 TraceId={traceId} 且狀態碼 {statusCode} 的 Serilog 請求日誌");
+            .Should().BeTrue("應收到 TraceId={0} 且狀態碼 {1} 的 Serilog 請求日誌，實際收到 {2}", traceId, statusCode, actual);
     }
 
     [Then(@"正式環境記憶體日誌中 Error 等級記錄應包含 ""(.*)""")]

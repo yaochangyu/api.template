@@ -304,7 +304,7 @@ public class 會員Step : Steps
 
         Xunit.Assert.Fail("10 秒內 Redis 沒有任何快取鍵");
 #else
-        // 此組合的快取在各測試主機的記憶體內，測試端讀不到，因此不驗；「有寫入」由 cache-control 情境間接驗到
+        // 快取在各測試主機的記憶體內，測試端讀不到，因此不驗；「有寫入」由 cache-control 情境間接驗到
         await Task.CompletedTask;
 #endif
     }
@@ -317,7 +317,7 @@ public class 會員Step : Steps
         var server = redis.GetServer(redis.GetEndPoints().Single());
         (await server.DatabaseSizeAsync()).Should().Be(0, "無效分頁參數不應寫入 Redis 快取");
 #else
-        // 此組合的快取在各測試主機的記憶體內，測試端讀不到，因此「不應被寫入」沒有驗
+        // 快取在各測試主機的記憶體內，測試端讀不到，因此「不應被寫入」沒有驗
         await Task.CompletedTask;
 #endif
     }

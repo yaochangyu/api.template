@@ -215,6 +215,8 @@ public static class ScenarioContextExtension
 
     public static JsonNode GetJsonNode(this ScenarioContext context)
     {
-        return context.Get<JsonNode>();
+        return context.TryGetValue(out JsonNode result)
+            ? result
+            : throw new InvalidOperationException("上次回應沒有 JSON 本文");
     }
 }
