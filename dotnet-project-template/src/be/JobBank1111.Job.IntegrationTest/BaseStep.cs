@@ -490,8 +490,19 @@ public class BaseStep : Steps
     }
 
     [Then(@"預期得到 Header 為")]
-    public static void Then預期得到Header為(Table table)
+    public void Then預期得到Header為(Table table)
     {
+        var response = this.ScenarioContext.GetHttpResponse()
+            ?? throw new InvalidOperationException("HttpResponse 尚未設定");
+        table.Rows.Should().ContainSingle("一次回應只比對一列 Header");
+        var row = table.Rows.Single();
+        foreach (var name in table.Header)
+        {
+            var found = response.Headers.TryGetValues(name, out var values)
+                        || response.Content.Headers.TryGetValues(name, out values);
+            found.Should().BeTrue($"回應標頭缺少 {name}");
+            string.Join(",", values!).Should().Be(row[name], $"回應標頭 {name} 的值應相符");
+        }
     }
 
     [Given(@"調用端已準備以下 Query 參數")]

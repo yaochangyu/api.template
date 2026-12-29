@@ -86,16 +86,43 @@ if violations:
 PY
 }
 
+# 切換 TemplateRedis 後，目錄裡殘留的 *.Redis.feature.cs 不可被編譯（只做 MSBuild 求值，不編譯）
+check_stale_redis_features() {
+    local project="JobBank1111.Job.IntegrationTest" tmp redis items rc=0
+    tmp="$(mktemp -d)"
+    mkdir "${tmp}/${project}"
+    cp "${BE_DIR}/Directory.Build.props" "${tmp}/"
+    cp "${INTEGRATION_CSPROJ}" "${tmp}/${project}/"
+    touch "${tmp}/${project}/Keep.feature.cs" "${tmp}/${project}/Stale.Redis.feature.cs"
+    for redis in true false; do
+        if ! items="$(dotnet msbuild "${tmp}/${project}/${project}.csproj" -getItem:Compile "-p:TemplateRedis=${redis}")" \
+            || [[ "${items}" != *'"Keep.feature.cs"'* ]]; then
+            echo "[FAIL] 無法取得 TemplateRedis=${redis} 的編譯清單" >&2
+            rc=1
+        elif [[ "${redis}" == "true" && "${items}" != *'"Stale.Redis.feature.cs"'* ]]; then
+            echo "[FAIL] TemplateRedis=true 漏編 *.Redis.feature.cs" >&2
+            rc=1
+        elif [[ "${redis}" == "false" && "${items}" == *'"Stale.Redis.feature.cs"'* ]]; then
+            echo "[FAIL] TemplateRedis=false 仍會編譯殘留的 *.Redis.feature.cs" >&2
+            rc=1
+        fi
+    done
+    rm -rf "${tmp}"
+    return "${rc}"
+}
+
 run_links() {
     echo "=== links ==="
     python3 "${REPO_ROOT}/scripts/check_links.py" "${REPO_ROOT}"
     PYTHONDONTWRITEBYTECODE=1 python3 "${REPO_ROOT}/scripts/check_skill.py" "${REPO_ROOT}/.claude/skills/project-init"
+    python3 "${REPO_ROOT}/scripts/check_agents.py" "${REPO_ROOT}"
     echo "[PASS] links"
 }
 
 run_build() {
     echo "=== build ==="
     check_central_packages
+    check_stale_redis_features
     dotnet build "${SLN_PATH}" --no-incremental -warnaserror /p:NuGetAuditLevel=high
     echo "[PASS] build"
 }
