@@ -216,7 +216,8 @@ docker compose --env-file env/local.env up -d --wait &&
   ready=
   for i in $(seq 60); do
     kill -0 "$API_PID" 2>/dev/null || break
-    curl -fs --max-time 3 "http://localhost:$PORT/health/ready" && { ready=1; break; }
+    grep -q 'Now listening on' "$LOG" &&
+      curl -fs --max-time 3 "http://localhost:$PORT/health/ready" && { ready=1; break; }
     sleep 1
   done
   echo
@@ -240,20 +241,23 @@ $migrated = $LASTEXITCODE -eq 0
 Pop-Location
 if (-not $migrated) { throw "Migration 失敗" }
 $port = (Select-String -Path env/local.env -Pattern '^API_PORT=(\d+)').Matches[0].Groups[1].Value
-$api = Start-Process dotnet -ArgumentList 'bin/Debug/net10.0/<名稱>.Job.WebAPI.dll','--local' `
+$log = [IO.Path]::GetTempFileName()
+$api = Start-Process dotnet -RedirectStandardOutput $log -ArgumentList 'bin/Debug/net10.0/<名稱>.Job.WebAPI.dll','--local' `
     -WorkingDirectory (Resolve-Path src/be/<名稱>.Job.WebAPI) -PassThru
 $ready = $false
 foreach ($i in 1..60) {
     if ($api.HasExited) { break }
-    try { Invoke-RestMethod "http://localhost:$port/health/ready" -TimeoutSec 3; $ready = $true; break }
-    catch { Start-Sleep 1 }
+    if (Select-String -Path $log -Pattern 'Now listening on' -Quiet) {
+        try { Invoke-RestMethod "http://localhost:$port/health/ready" -TimeoutSec 3; $ready = $true; break } catch { }
+    }
+    Start-Sleep 1
 }
 if ($ready) { Invoke-RestMethod "http://localhost:$port/health/live" -TimeoutSec 3; "健康檢查通過" }
-else { "健康檢查失敗" }
+else { "健康檢查失敗"; Get-Content $log -Tail 40 }
 if (-not $api.HasExited) { Stop-Process -Id $api.Id }
 ```
 
-完成條件：`ready` 與 `live` 都回 `Healthy`，且 API 行程已停止。
+完成條件：這次啟動的 API 印出 `Now listening on`、`ready` 與 `live` 都回 `Healthy`，且該行程已停止。
 
 容器：使用者沒說要保留就詢問；要停用 `docker compose --env-file env/local.env down`（不加任何刪除 volume 的參數）。啟動失敗時也只用這個指令收掉本次建立的容器；第 5 節已確認啟動前該名稱底下沒有任何東西。
 
