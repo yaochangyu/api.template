@@ -591,7 +591,7 @@ elif label == "integration":
     if redis_mode == "redis":
         required.append("CacheProviderRedisTest")
     else:
-        required.append("無Redis設定時_啟動與健康檢查及分頁查詢皆正常")
+        required.append("僅記憶體快取時_啟動與健康檢查及分頁查詢皆正常")
 
 for req in required:
     if not any(req in name for name in passed_names):
@@ -818,6 +818,11 @@ check_project_paths_and_env "${OUT_DIR}" "Acme.Shop-Api"
 build_zero_warnings "${OUT_DIR}"
 check_migrations "${OUT_DIR}"
 check_vulnerabilities "${OUT_DIR}"
+for bad_name in "class" "System" "我的專案"; do
+    build_must_reject "${bad_name}" "${DB_CHOICE}" "${REDIS_CHOICE}"
+done
+cp -r "${OUT_DIR}" "${WORK_DIR}/user-projects"
+check_user_projects "${WORK_DIR}/user-projects"
 
 step "執行單元測試 (${DB_CHOICE}, ${REDIS_CHOICE})"
 UNIT_CSPROJ="$(find "${OUT_DIR}/src/be" -name '*.Job.Test.csproj' | head -n 1)"
