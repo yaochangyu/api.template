@@ -247,7 +247,11 @@
             "*.suo",
             "env/.template-config.json",
             ".mcp.json",
-            "**/*.feature.cs"
+            "**/*.feature.cs",
+            "**/.claude/settings*.json",
+            "**/.claude/agents/**",
+            "**/.claude/worktrees/**",
+            "**/CLAUDE.local.md"
           ]
         },
         {

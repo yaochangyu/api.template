@@ -41,7 +41,7 @@ graph TD
 
 ## 使用的 Skills
 
-替身依[測試替身規則](../skills/bdd-testing/SKILL.md#測試替身規則)。
+替身依[測試替身規則](../../dotnet-project-template/.claude/skills/bdd-testing/SKILL.md#測試替身規則)。
 
 **bdd-testing**
 - Gherkin 語法指導
