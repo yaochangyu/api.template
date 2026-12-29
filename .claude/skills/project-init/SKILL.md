@@ -81,7 +81,12 @@ else
 fi &&
 git -C "$CACHE" rev-parse HEAD &&
 dotnet new install "$CACHE/dotnet-project-template" --force &&
-dotnet new api-template --help | grep -E -- '--(database|redis)'
+HELP="$(DOTNET_CLI_UI_LANGUAGE=en dotnet new api-template --help 2>&1)" &&
+case "$HELP" in
+  *"resolve this conflict"*) printf '%s\n' "$HELP" | head -n 12; echo "停下：多個範本套件衝突"; false ;;
+  *--database*--redis*) echo "範本可用" ;;
+  *) echo "停下：範本過舊"; false ;;
+esac
 ```
 
 ```powershell
@@ -106,14 +111,19 @@ if (-not (Test-Path -LiteralPath $Cache) -or -not (Get-ChildItem -LiteralPath $C
 if ($ok) {
     git -C $Cache rev-parse HEAD
     dotnet new install "$Cache/dotnet-project-template" --force
-    dotnet new api-template --help | Select-String -- '--(database|redis)'
+    $env:DOTNET_CLI_UI_LANGUAGE = "en"
+    $help = dotnet new api-template --help 2>&1 | Out-String
+    if ($help -match 'resolve this conflict') { $help; "停下：多個範本套件衝突" }
+    elseif ($help -match '--database' -and $help -match '--redis') { "範本可用" }
+    else { "停下：範本過舊" }
 }
 ```
 
-完成條件：印出 commit、安裝成功、說明裡同時有 `--database` 與 `--redis`。
+完成條件：印出 commit，且最後一行是「範本可用」。
 
 - clone 或 `pull --ff-only` 失敗（離線、分歧）：停下回報，不拿舊版硬做。
-- `--help` 缺任一參數：範本過舊，停下回報版本。
+- 「多個範本套件衝突」（同一範本先前從別的路徑裝過）：停下，列出各路徑；使用者同意後才以 `dotnet new uninstall <舊路徑>` 解除安裝（不刪資料夾），再重跑本節。
+- 「範本過舊」（沒有 `--database` 或 `--redis` 參數）：停下回報版本。
 - 使用者指定版本（commit SHA）：改用新的快取資料夾，`git init` 後 `git fetch --depth 1 <來源> <SHA>`、`git checkout FETCH_HEAD`；取不到就停下回報。
 
 ## 4. 產生
