@@ -8,8 +8,22 @@
 
     <ItemGroup>
         <PackageReference Include="Microsoft.EntityFrameworkCore.Design" />
-        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" />
+        <!--#if (!USE_POSTGRES)-->
+        <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Condition="'$(TemplateDb)' != 'postgres'" />
+        <!--#endif-->
+        <!--#if (USE_POSTGRES)-->
+        <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Condition="'$(TemplateDb)' == 'postgres'" />
+        <!--#endif-->
         <PackageReference Include="Microsoft.EntityFrameworkCore.Tools" />
     </ItemGroup>
+
+    <!--#if (false)-->
+    <ItemGroup Condition="'$(TemplateDb)' != 'postgres'">
+        <Compile Remove="Migrations/Postgres/**" />
+    </ItemGroup>
+    <ItemGroup Condition="'$(TemplateDb)' == 'postgres'">
+        <Compile Remove="Migrations/SqlServer/**" />
+    </ItemGroup>
+    <!--#endif-->
 
 </Project>

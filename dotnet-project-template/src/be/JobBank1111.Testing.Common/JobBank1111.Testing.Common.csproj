@@ -7,10 +7,16 @@
     </PropertyGroup>
 
     <ItemGroup>
-        <PackageReference Include="Microsoft.Data.SqlClient" />
-        <PackageReference Include="Testcontainers.MsSql" />
-        <PackageReference Include="Testcontainers.Redis" />
-        <PackageReference Include="Testcontainers.PostgreSql" />
+        <!--#if (!USE_POSTGRES)-->
+        <PackageReference Include="Microsoft.Data.SqlClient" Condition="'$(TemplateDb)' != 'postgres'" />
+        <PackageReference Include="Testcontainers.MsSql" Condition="'$(TemplateDb)' != 'postgres'" />
+        <!--#endif-->
+        <!--#if (USE_REDIS)-->
+        <PackageReference Include="Testcontainers.Redis" Condition="'$(TemplateRedis)' != 'false'" />
+        <!--#endif-->
+        <!--#if (USE_POSTGRES)-->
+        <PackageReference Include="Testcontainers.PostgreSql" Condition="'$(TemplateDb)' == 'postgres'" />
+        <!--#endif-->
         <PackageReference Include="Flurl" />
     </ItemGroup>
 

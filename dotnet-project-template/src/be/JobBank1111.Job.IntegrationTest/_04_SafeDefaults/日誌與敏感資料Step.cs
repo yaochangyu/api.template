@@ -58,7 +58,11 @@ public class 日誌與敏感資料Step : Steps
         {
             // 使用獨立 DbContext（不掛測試伺服器的 ILoggerFactory），避免競爭者 SQL 寫入受測日誌 sink
             var options = new DbContextOptionsBuilder<MemberDbContext>()
+#if USE_POSTGRES
+                .UseNpgsql(Environment.GetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING)))
+#else
                 .UseSqlServer(Environment.GetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING)))
+#endif
                 .Options;
             using var dbContext = new MemberDbContext(options);
             dbContext.Members.Add(new DB.Member

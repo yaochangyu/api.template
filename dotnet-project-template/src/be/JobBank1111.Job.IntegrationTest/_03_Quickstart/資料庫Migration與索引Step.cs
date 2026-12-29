@@ -36,6 +36,25 @@ public class 資料庫Migration與索引Step : Steps
     public async Task Then資料表應有名為的唯一索引涵蓋欄位(string tableName, string indexName, string columnName)
     {
         await using var dbContext = await this.ScenarioContext.GetMemberDbContextFactory().CreateDbContextAsync();
+#if USE_POSTGRES
+        var count = await dbContext.Database.SqlQueryRaw<int>(
+            """
+            SELECT COUNT(*)::int AS "Value"
+            FROM pg_class t
+            JOIN pg_namespace n ON n.oid = t.relnamespace
+            JOIN pg_index ix ON ix.indrelid = t.oid
+            JOIN pg_class i ON i.oid = ix.indexrelid
+            JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(ix.indkey)
+            WHERE n.nspname = 'public'
+              AND t.relname = {0}
+              AND i.relname = {1}
+              AND ix.indisunique = true
+              AND ix.indisvalid = true
+              AND ix.indnkeyatts = 1
+              AND a.attname = {2}
+            """,
+            tableName, indexName, columnName).SingleAsync();
+#else
         var count = await dbContext.Database.SqlQueryRaw<int>(
             """
             SELECT COUNT(*) AS [Value]
@@ -62,6 +81,7 @@ public class 資料庫Migration與索引Step : Steps
               )
             """,
             tableName, indexName, columnName).SingleAsync();
+#endif
 
         count.Should().Be(1, $"資料表 {tableName} 應有名為 {indexName} 的單欄唯一索引涵蓋 {columnName}");
     }
@@ -70,6 +90,23 @@ public class 資料庫Migration與索引Step : Steps
     public async Task Then資料表應有涵蓋欄位的唯一索引(string tableName, string columnName)
     {
         await using var dbContext = await this.ScenarioContext.GetMemberDbContextFactory().CreateDbContextAsync();
+#if USE_POSTGRES
+        var count = await dbContext.Database.SqlQueryRaw<int>(
+            """
+            SELECT COUNT(*)::int AS "Value"
+            FROM pg_class t
+            JOIN pg_namespace n ON n.oid = t.relnamespace
+            JOIN pg_index ix ON ix.indrelid = t.oid
+            JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = ANY(ix.indkey)
+            WHERE n.nspname = 'public'
+              AND t.relname = {0}
+              AND ix.indisunique = true
+              AND ix.indisvalid = true
+              AND ix.indnkeyatts = 1
+              AND a.attname = {1}
+            """,
+            tableName, columnName).SingleAsync();
+#else
         var count = await dbContext.Database.SqlQueryRaw<int>(
             """
             SELECT COUNT(*) AS [Value]
@@ -95,6 +132,7 @@ public class 資料庫Migration與索引Step : Steps
               )
             """,
             tableName, columnName).SingleAsync();
+#endif
 
         count.Should().BeGreaterThanOrEqualTo(1, $"資料表 {tableName} 應有涵蓋 {columnName} 的單欄唯一索引");
     }

@@ -4,15 +4,23 @@ using CSharpFunctionalExtensions;
 using JobBank1111.Infrastructure;
 using JobBank1111.Infrastructure.TraceContext;
 using JobBank1111.Job.DB;
+#if USE_POSTGRES
+using Npgsql;
+#else
 using Microsoft.Data.SqlClient;
+#endif
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
+#if USE_REDIS
 using StackExchange.Redis;
+#endif
 
 namespace JobBank1111.Job.WebAPI.Member;
 
 public class MemberRepository(
+#if USE_REDIS
     ILogger<MemberRepository> logger,
+#endif
     IContextGetter<TraceContext> contextGetter,
     IDbContextFactory<MemberDbContext> dbContextFactory,
     TimeProvider timeProvider,
@@ -90,6 +98,7 @@ public class MemberRepository(
 
     private async Task InvalidatePagesAsync()
     {
+#if USE_REDIS
         try
         {
             // 版本的有效時間要比分頁長：版本過期退回 "0" 時，舊的 "0" 分頁必定已過期
@@ -103,8 +112,21 @@ public class MemberRepository(
             logger.LogWarning("分頁快取失效失敗 {ExceptionType} {TraceId}",
                 ex.GetType().Name, contextGetter.Get()?.TraceId);
         }
+#else
+        await cache.SetStringAsync(PagesVersionKey, Guid.NewGuid().ToString("N"),
+            new DistributedCacheEntryOptions { AbsoluteExpirationRelativeToNow = PagesTtl * 2 },
+            CancellationToken.None);
+#endif
     }
 
+#if USE_POSTGRES
+    private static bool IsEmailUniqueViolation(DbUpdateException exception) =>
+        exception.InnerException is PostgresException
+        {
+            SqlState: PostgresErrorCodes.UniqueViolation,
+            ConstraintName: EmailUniqueIndexName
+        };
+#else
     // 2601：唯一索引、2627：唯一條件約束或主鍵。訊息中帶單引號的名稱才是違反的索引，
     // 重複的鍵值也會出現在訊息裡，所以不可只比對名稱字樣
     // 依賴訊息以直式單引號標示名稱，英文與繁體中文登入成立；
@@ -112,6 +134,7 @@ public class MemberRepository(
     private static bool IsEmailUniqueViolation(DbUpdateException exception) =>
         exception.InnerException is SqlException { Number: 2601 or 2627 } sqlException
         && sqlException.Message.Contains($"'{EmailUniqueIndexName}'");
+#endif
 
     public async Task<Result<Member?, Failure>> QueryEmailAsync(string email,
         CancellationToken cancel = default)

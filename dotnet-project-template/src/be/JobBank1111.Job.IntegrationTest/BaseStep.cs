@@ -33,10 +33,12 @@ public class BaseStep : Steps
     static IServiceProvider? ServiceProvider;
     private static readonly List<IContainer> TestContainers = [];
 
+#if USE_REDIS
     /// <summary>
     /// 本次測試自行建立的 Redis 容器連線字串；需要清除資料時只能用這個值
     /// </summary>
     public static string? RedisContainerConnectionString { get; private set; }
+#endif
 
     private const string StringEquals = "字串等於";
     private const string NumberEquals = "數值等於";
@@ -76,15 +78,21 @@ public class BaseStep : Steps
 
         async Task CreateContainersAsync()
         {
-            var msSqlContainer = await TestContainerFactory.CreateMsSqlContainerAsync();
-            TestContainers.Add(msSqlContainer);
-            var dbConnectionString = msSqlContainer.GetConnectionString();
+#if USE_POSTGRES
+            var dbContainer = await TestContainerFactory.CreatePostgreSqlContainerAsync();
+#else
+            var dbContainer = await TestContainerFactory.CreateMsSqlContainerAsync();
+#endif
+            TestContainers.Add(dbContainer);
+            var dbConnectionString = dbContainer.GetConnectionString();
             TestAssistant.SetDbConnectionEnvironmentVariable(dbConnectionString);
+#if USE_REDIS
             var redisContainer = await TestContainerFactory.CreateRedisContainerAsync();
             TestContainers.Add(redisContainer);
             var redisDomainUrl = redisContainer.GetConnectionString();
             TestAssistant.SetRedisConnectionEnvironmentVariable(redisDomainUrl);
             RedisContainerConnectionString = redisDomainUrl;
+#endif
 
             var mockServerContainer = await TestContainerFactory.CreateMockServerContainerAsync();
             TestContainers.Add(mockServerContainer);

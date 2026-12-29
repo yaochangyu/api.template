@@ -2,7 +2,9 @@ using System.Text.Json;
 using JobBank1111.Job.DB;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
+#if USE_REDIS
 using Microsoft.Extensions.Caching.Distributed;
+#endif
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace JobBank1111.Job.WebAPI;
@@ -19,8 +21,15 @@ public static class HealthCheckExtensions
     public static IServiceCollection AddAppHealthChecks(this IServiceCollection services)
     {
         services.AddHealthChecks()
-            .AddCheck<SqlServerHealthCheck>("sqlserver", tags: ["ready"], timeout: CheckTimeout)
-            .AddCheck<RedisHealthCheck>("redis", tags: ["ready"], timeout: CheckTimeout);
+#if USE_POSTGRES
+            .AddCheck<DatabaseHealthCheck>("postgres", tags: ["ready"], timeout: CheckTimeout)
+#else
+            .AddCheck<DatabaseHealthCheck>("sqlserver", tags: ["ready"], timeout: CheckTimeout)
+#endif
+#if USE_REDIS
+            .AddCheck<RedisHealthCheck>("redis", tags: ["ready"], timeout: CheckTimeout)
+#endif
+            ;
 
         return services;
     }
@@ -63,7 +72,7 @@ public static class HealthCheckExtensions
         return context.Response.WriteAsync(JsonSerializer.Serialize(payload, JsonOptions), context.RequestAborted);
     }
 
-    private sealed class SqlServerHealthCheck(IDbContextFactory<MemberDbContext> dbContextFactory) : IHealthCheck
+    private sealed class DatabaseHealthCheck(IDbContextFactory<MemberDbContext> dbContextFactory) : IHealthCheck
     {
         public async Task<HealthCheckResult> CheckHealthAsync(
             HealthCheckContext context,
@@ -74,6 +83,7 @@ public static class HealthCheckExtensions
             return HealthCheckResult.Healthy();
         }
     }
+#if USE_REDIS
 
     private sealed class RedisHealthCheck(IDistributedCache distributedCache) : IHealthCheck
     {
@@ -87,4 +97,5 @@ public static class HealthCheckExtensions
             return HealthCheckResult.Healthy();
         }
     }
+#endif
 }

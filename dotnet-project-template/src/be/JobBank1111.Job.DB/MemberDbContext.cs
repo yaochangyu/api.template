@@ -13,6 +13,12 @@ public class MemberDbContext : DbContext
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+#if USE_POSTGRES
+        // 使用非決定性 ICU 不分大小寫定序，使 Email 唯一索引與相等比對不分大小寫；
+        // 若未來需對 Email 使用 LIKE 且環境低於 PostgreSQL 18，須於查詢加上 COLLATE "default"
+        modelBuilder.HasCollation("case_insensitive", locale: "und-u-ks-level2", provider: "icu", deterministic: false);
+
+#endif
         modelBuilder.Entity<Member>(entity =>
         {
             entity.HasKey(e => e.Id).HasName("Member_pk");
@@ -29,7 +35,11 @@ public class MemberDbContext : DbContext
             entity.Property(e => e.CreatedBy).HasMaxLength(50);
             entity.Property(e => e.Email)
                 .HasMaxLength(50)
-                .IsUnicode(false);
+                .IsUnicode(false)
+#if USE_POSTGRES
+                .UseCollation("case_insensitive")
+#endif
+                ;
             entity.Property(e => e.Name).HasMaxLength(20);
             entity.Property(e => e.SequenceId).ValueGeneratedOnAdd();
         });

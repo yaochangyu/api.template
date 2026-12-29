@@ -1,4 +1,5 @@
-﻿using System.Text.Json;
+﻿#if USE_REDIS
+using System.Text.Json;
 using Microsoft.Extensions.Caching.Distributed;
 
 namespace JobBank1111.Infrastructure.Caching;
@@ -65,3 +66,4 @@ public class RedisCacheProvider : ICacheProvider
         return !string.IsNullOrEmpty(value);
     }
 }
+#endif

@@ -25,7 +25,11 @@ public class MemberDbContextFactory : IDesignTimeDbContextFactory<MemberDbContex
         }
 
         var optionsBuilder = new DbContextOptionsBuilder<MemberDbContext>();
+#if USE_POSTGRES
+        optionsBuilder.UseNpgsql(connectionString);
+#else
         optionsBuilder.UseSqlServer(connectionString);
+#endif
         return new MemberDbContext(optionsBuilder.Options);
     }
 

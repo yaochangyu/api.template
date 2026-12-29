@@ -21,6 +21,17 @@ public class MemberDbContextFactoryTests
         var original = Environment.GetEnvironmentVariable("SYS_DATABASE_CONNECTION_STRING");
         try
         {
+#if USE_POSTGRES
+            Environment.SetEnvironmentVariable(
+                "SYS_DATABASE_CONNECTION_STRING",
+                "Host=localhost;Port=5432;Database=member;Username=postgres;Password=postgres");
+
+            var factory = (IDesignTimeDbContextFactory<MemberDbContext>)Activator.CreateInstance(factoryType!)!;
+            using var dbContext = factory.CreateDbContext([]);
+
+            Assert.NotNull(dbContext);
+            Assert.True(dbContext.Database.IsNpgsql());
+#else
             Environment.SetEnvironmentVariable(
                 "SYS_DATABASE_CONNECTION_STRING",
                 "Server=localhost,1433;Database=Member;User Id=SA;Password=pass@w0rd1~;TrustServerCertificate=True");
@@ -30,6 +41,7 @@ public class MemberDbContextFactoryTests
 
             Assert.NotNull(dbContext);
             Assert.True(dbContext.Database.IsSqlServer());
+#endif
         }
         finally
         {
@@ -48,9 +60,15 @@ public class MemberDbContextFactoryTests
         {
             var envDir = Path.Combine(tempDir, "env");
             Directory.CreateDirectory(envDir);
+#if USE_POSTGRES
+            File.WriteAllText(
+                Path.Combine(envDir, "local.env"),
+                "SYS_DATABASE_CONNECTION_STRING=Host=localhost;Port=5432;Database=member_from_file;Username=postgres;Password=postgres\n");
+#else
             File.WriteAllText(
                 Path.Combine(envDir, "local.env"),
                 "SYS_DATABASE_CONNECTION_STRING=Server=localhost,1433;Database=MemberFromFile;User Id=SA;Password=pass@w0rd1~;TrustServerCertificate=True\n");
+#endif
 
             var subDir = Path.Combine(tempDir, "src", "be");
             Directory.CreateDirectory(subDir);
@@ -61,8 +79,13 @@ public class MemberDbContextFactoryTests
             using var dbContext = factory.CreateDbContext([]);
 
             Assert.NotNull(dbContext);
+#if USE_POSTGRES
+            Assert.True(dbContext.Database.IsNpgsql());
+            Assert.Contains("Database=member_from_file", dbContext.Database.GetConnectionString());
+#else
             Assert.True(dbContext.Database.IsSqlServer());
             Assert.Contains("Initial Catalog=MemberFromFile", dbContext.Database.GetConnectionString());
+#endif
         }
         finally
         {

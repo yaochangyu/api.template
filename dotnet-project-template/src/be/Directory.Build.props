@@ -1,0 +1,10 @@
+<Project>
+  <!--#if (false)-->
+  <PropertyGroup>
+    <TemplateDb Condition="'$(TemplateDb)' == ''">sqlserver</TemplateDb>
+    <TemplateRedis Condition="'$(TemplateRedis)' == ''">true</TemplateRedis>
+    <DefineConstants Condition="'$(TemplateDb)' == 'postgres'">$(DefineConstants);USE_POSTGRES</DefineConstants>
+    <DefineConstants Condition="'$(TemplateRedis)' != 'false'">$(DefineConstants);USE_REDIS</DefineConstants>
+  </PropertyGroup>
+  <!--#endif-->
+</Project>

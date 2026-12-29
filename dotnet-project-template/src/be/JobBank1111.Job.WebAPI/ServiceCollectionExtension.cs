@@ -33,7 +33,11 @@ public static class ServiceCollectionExtension
             var connectionString = environment.Value;
             var isDevelopment = provider.GetService<IHostEnvironment>()?.IsDevelopment() == true;
 
+#if USE_POSTGRES
+            builder.UseNpgsql(connectionString)
+#else
             builder.UseSqlServer(connectionString)
+#endif
                 .UseLoggerFactory(provider.GetService<ILoggerFactory>())
                 // 抑制 EF Core 自記 SaveChangesFailed / QueryIterationFailed / CommandError，避免重複記 Error 或外洩唯一鍵衝突值；
                 // 未預期 DB 例外仍由 ExceptionHandlingMiddleware 統一記錄一次 Error
@@ -71,7 +75,9 @@ public static class ServiceCollectionExtension
     public static IServiceCollection AddSysEnvironments(this IServiceCollection services)
     {
         services.AddSingleton<SYS_DATABASE_CONNECTION_STRING>();
+#if USE_REDIS
         services.AddSingleton<SYS_REDIS_URL>();
+#endif
         services.AddSingleton<EXTERNAL_API>();
         return services;
     }
@@ -89,6 +95,7 @@ public static class ServiceCollectionExtension
         });
 
         services.AddMemoryCache();
+#if USE_REDIS
         services.AddStackExchangeRedisCache((options) =>
         {
             var connectionString = configuration.GetValue<string>(nameof(SYS_REDIS_URL));
@@ -103,6 +110,9 @@ public static class ServiceCollectionExtension
 
             // options.InstanceName = "SampleInstance";
         });
+#else
+        services.AddDistributedMemoryCache();
+#endif
 
         services.AddSingleton<ICacheProviderFactory>(p =>
         {

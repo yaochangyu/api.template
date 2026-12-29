@@ -123,16 +123,6 @@ Feature: 會員查詢與新增
         Then 預期得到 HttpStatusCode 為 "200"
         Then 預期回傳的會員 Id 依序為 "1,2"
 
-    Scenario: Redis 失效時新增會員仍回 204
-        Given 測試伺服器連不上 Redis
-        Given 調用端已準備 Body 參數(Json)
-        """
-        { "email": "new@example.com", "name": "new", "age": 20 }
-        """
-        When 調用端發送 "POST" 請求至 "api/v2/members"
-        Then 預期得到 HttpStatusCode 為 "204"
-        Then 預期資料庫中 Email 為 "new@example.com" 的會員筆數為 1
-
     Scenario: v1 新增會員回傳 200 與新增的會員資料
         Given Uuid 產生器固定回傳 "v1-member-001"
         Given 調用端已準備 Body 參數(Json)

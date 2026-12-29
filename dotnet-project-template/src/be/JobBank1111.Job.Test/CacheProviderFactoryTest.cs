@@ -10,7 +10,9 @@ public class CacheProviderFactoryTest
 {
     private static ICacheProviderFactory CreateCacheProviderFactory()
     {
+#if USE_REDIS
         Environment.SetEnvironmentVariable(nameof(SYS_REDIS_URL), "localhost:6379");
+#endif
         Environment.SetEnvironmentVariable(nameof(DEFAULT_CACHE_EXPIRATION), "00:00:05");
 
         var configurationBuilder = new ConfigurationBuilder();
@@ -31,7 +33,11 @@ public class CacheProviderFactoryTest
     public async Task 寫讀快取資料_Json_Memory()
     {
         var cacheProviderFactory = CreateCacheProviderFactory();
+#if USE_REDIS
         var cacheProvider = cacheProviderFactory.Create(CacheProviderType.Memory);
+#else
+        var cacheProvider = cacheProviderFactory.Create();
+#endif
 
         var key = "Cache:Member:1";
         var expected = JsonSerializer.Serialize(new { Name = "小心肝" });
@@ -45,7 +51,11 @@ public class CacheProviderFactoryTest
     public async Task 寫讀快取資料_String_Memory()
     {
         var cacheProviderFactory = CreateCacheProviderFactory();
+#if USE_REDIS
         var cacheProvider = cacheProviderFactory.Create(CacheProviderType.Memory);
+#else
+        var cacheProvider = cacheProviderFactory.Create();
+#endif
 
         var key = "Cache:Member:2";
         var expected = "小心肝";

@@ -1,4 +1,5 @@
-﻿using Microsoft.Data.SqlClient;
+﻿#if !USE_POSTGRES
+using Microsoft.Data.SqlClient;
 
 namespace JobBank1111.Testing.Common;
 
@@ -85,3 +86,4 @@ DROP TABLE #TemporalTables;
         }
     }
 }
+#endif

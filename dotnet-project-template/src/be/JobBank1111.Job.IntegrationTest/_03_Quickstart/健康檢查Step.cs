@@ -5,7 +5,9 @@ using System.Text.Json.Nodes;
 using FluentAssertions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
+#if USE_REDIS
 using Microsoft.Extensions.Caching.StackExchangeRedis;
+#endif
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
 
@@ -14,11 +16,20 @@ namespace JobBank1111.Job.WebAPI.IntegrationTest._03_Quickstart;
 [Binding]
 public class 健康檢查Step : Steps
 {
+#if USE_POSTGRES
+    private const string DbCheckKey = "postgres";
     private const string UnreachableDb =
-        "Server=127.0.0.1,1;Database=SecretMemberDb;User Id=sa;Password=SecretDbPass_9527;TrustServerCertificate=True;Connect Timeout=1;";
+        "Host=127.0.0.1;Port=1;Database=SecretDbName;Username=postgres;Password=SecretDbPass_9527;Timeout=1;";
+#else
+    private const string DbCheckKey = "sqlserver";
+    private const string UnreachableDb =
+        "Server=127.0.0.1,1;Database=SecretDbName;User Id=sa;Password=SecretDbPass_9527;TrustServerCertificate=True;Connect Timeout=1;";
+#endif
 
+#if USE_REDIS
     private const string UnreachableRedis =
         "127.0.0.1:1,password=SecretRedisPass_9527,abortConnect=false,connectTimeout=500,asyncTimeout=500";
+#endif
 
     [Given(@"測試伺服器連不上資料庫")]
     public void Given測試伺服器連不上資料庫()
@@ -34,8 +45,13 @@ public class 健康檢查Step : Steps
     {
         var blackholeServer = this.ScenarioContext.TrackDisposable(new SilentTcpServer());
 
+#if USE_POSTGRES
         var connectionStringWithoutTimeout =
-            $"Server=127.0.0.1,{blackholeServer.Port};Database=SecretMemberDb;User Id=sa;Password=SecretDbPass_9527;TrustServerCertificate=True;";
+            $"Host=127.0.0.1;Port={blackholeServer.Port};Database=SecretDbName;Username=postgres;Password=SecretDbPass_9527;";
+#else
+        var connectionStringWithoutTimeout =
+            $"Server=127.0.0.1,{blackholeServer.Port};Database=SecretDbName;User Id=sa;Password=SecretDbPass_9527;TrustServerCertificate=True;";
+#endif
 
         CreateIsolatedClient(new Dictionary<string, string>
         {
@@ -65,6 +81,26 @@ public class 健康檢查Step : Steps
         stopwatch.Elapsed.Should().BeLessThan(TimeSpan.FromSeconds(maxSeconds));
     }
 
+    [Then(@"預期資料庫健康檢查狀態為 ""(.*)""")]
+    public void Then預期資料庫健康檢查狀態為(string expectedStatus)
+    {
+        var status = this.ScenarioContext.GetJsonNode()["checks"]?[DbCheckKey]?["status"]?.GetValue<string>();
+        status.Should().Be(expectedStatus);
+    }
+
+    [Then(@"預期相依快取健康檢查狀態為 ""(.*)""")]
+    public void Then預期相依快取健康檢查狀態為(string expectedStatus)
+    {
+#if USE_REDIS
+        var status = this.ScenarioContext.GetJsonNode()["checks"]?["redis"]?["status"]?.GetValue<string>();
+        status.Should().Be(expectedStatus);
+#else
+        _ = expectedStatus;
+        this.ScenarioContext.GetJsonNode()["checks"]?["redis"].Should().BeNull();
+#endif
+    }
+
+#if USE_REDIS
     [Given(@"測試伺服器健康檢查連不上 Redis")]
     public void Given測試伺服器健康檢查連不上Redis()
     {
@@ -89,6 +125,7 @@ public class 健康檢查Step : Steps
             services => services.PostConfigure<RedisCacheOptions>(options =>
                 options.Configuration = UnreachableRedis));
     }
+#endif
 
     private void CreateIsolatedClient(
         IReadOnlyDictionary<string, string> overrides,
@@ -109,9 +146,11 @@ public class 健康檢查Step : Steps
             var dbEnv = overrides.ContainsKey(nameof(SYS_DATABASE_CONNECTION_STRING))
                 ? new SYS_DATABASE_CONNECTION_STRING()
                 : null;
+#if USE_REDIS
             var redisEnv = overrides.ContainsKey(nameof(SYS_REDIS_URL))
                 ? new SYS_REDIS_URL()
                 : null;
+#endif
 
             var rawServer = this.ScenarioContext.TrackDisposable(
                 new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!));
@@ -129,10 +168,12 @@ public class 健康檢查Step : Steps
                             services.AddSingleton(dbEnv);
                         }
 
+#if USE_REDIS
                         if (redisEnv != null)
                         {
                             services.AddSingleton(redisEnv);
                         }
+#endif
 
                         configureServices?.Invoke(services);
                     });

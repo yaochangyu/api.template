@@ -44,4 +44,11 @@
       </None>
     </ItemGroup>
 
+    <!--#if (false)-->
+    <ItemGroup Condition="'$(TemplateRedis)' == 'false'">
+      <ReqnrollFeatureFiles Remove="**\*.Redis.feature" />
+      <None Remove="**\*.Redis.feature" />
+    </ItemGroup>
+    <!--#endif-->
+
 </Project>

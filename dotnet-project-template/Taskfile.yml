@@ -15,6 +15,7 @@ tasks:
       - task: ef-database-update
       - dotnet run --project src/be/JobBank1111.Job.WebAPI --no-build -- --local
 
+#if (USE_REDIS)
   dev-init:
     desc: Init development environment
     cmds:
@@ -29,6 +30,8 @@ tasks:
     desc: admin ui to manage redis
     cmds:
       - docker compose --env-file env/local.env up -d redis-admin
+
+#endif
   
   ef-codegen:
     desc: Init development environment
@@ -39,7 +42,11 @@ tasks:
     desc: EF Core 反向工程產生 MemberDbContext EF Entities（接既有資料庫時使用）
     dir: "src/be/JobBank1111.Job.DB"
     cmds:
+#if (USE_POSTGRES)
+      - dotnet tool run dotnet-ef dbcontext scaffold "$SYS_DATABASE_CONNECTION_STRING" Npgsql.EntityFrameworkCore.PostgreSQL -o Entities -c MemberDbContext --context-dir . -n JobBank1111.Job.DB -t Member --force --no-onconfiguring --use-database-names
+#else
       - dotnet tool run dotnet-ef dbcontext scaffold "$SYS_DATABASE_CONNECTION_STRING" Microsoft.EntityFrameworkCore.SqlServer -o Entities -c MemberDbContext --context-dir . -n JobBank1111.Job.DB -t Member --force --no-onconfiguring --use-database-names
+#endif
  
   codegen-api:
     desc: codegen client and server

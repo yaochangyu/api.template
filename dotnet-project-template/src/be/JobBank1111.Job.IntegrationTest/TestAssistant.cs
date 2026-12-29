@@ -14,11 +14,13 @@ class TestAssistant
         Environment.SetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING), connectionString);
     }
 
+#if USE_REDIS
     public static void SetRedisConnectionEnvironmentVariable(string url)
     {
         Environment.SetEnvironmentVariable(nameof(SYS_REDIS_URL), url);
     }
 
+#endif
     public static void SetExternalConnectionEnvironmentVariable(string url)
     {
         Environment.SetEnvironmentVariable(nameof(EXTERNAL_API), url);
@@ -32,8 +34,14 @@ class TestAssistant
     {
         SetIfMissing(
             nameof(SYS_DATABASE_CONNECTION_STRING),
+#if USE_POSTGRES
+            "Host=localhost;Port=5432;Database=dummy_test;Username=postgres;Password=postgres");
+#else
             "Server=localhost,1433;Database=dummy-test;User Id=sa;Password=dummy;TrustServerCertificate=True");
+#endif
+#if USE_REDIS
         SetIfMissing(nameof(SYS_REDIS_URL), "localhost:6379,abortConnect=false");
+#endif
         SetIfMissing(nameof(EXTERNAL_API), "http://localhost:5000/api");
 
         static void SetIfMissing(string key, string value)

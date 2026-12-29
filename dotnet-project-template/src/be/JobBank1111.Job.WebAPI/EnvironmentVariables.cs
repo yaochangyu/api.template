@@ -6,8 +6,10 @@ public record ASPNETCORE_ENVIRONMENT : EnvironmentVariableBase;
 
 public record SYS_DATABASE_CONNECTION_STRING : EnvironmentVariableBase;
 
+#if USE_REDIS
 public record SYS_REDIS_URL : EnvironmentVariableBase;
 
+#endif
 public record DEFAULT_CACHE_EXPIRATION : EnvironmentVariableBase;
 
 public record EXTERNAL_API : EnvironmentVariableBase;

@@ -1,3 +1,4 @@
+#if USE_REDIS
 using System.Text.Json;
 using FluentAssertions;
 using JobBank1111.Infrastructure.Caching;
@@ -75,3 +76,4 @@ public class CacheProviderRedisTest : IAsyncLifetime
         result.Should().Be(expected);
     }
 }
+#endif

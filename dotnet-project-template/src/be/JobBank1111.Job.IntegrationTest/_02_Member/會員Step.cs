@@ -2,14 +2,22 @@ using FluentAssertions;
 using JobBank1111.Infrastructure;
 using JobBank1111.Job.DB;
 using JobBank1111.Job.WebAPI.Member;
+#if USE_POSTGRES
+using Npgsql;
+#else
 using Microsoft.Data.SqlClient;
+#endif
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
+#if USE_REDIS
 using Microsoft.Extensions.Caching.StackExchangeRedis;
+#endif
 using Microsoft.Extensions.DependencyInjection;
 using Reqnroll;
+#if USE_REDIS
 using StackExchange.Redis;
+#endif
 
 namespace JobBank1111.Job.WebAPI.IntegrationTest._02_Member;
 
@@ -27,6 +35,21 @@ public class 會員Step : Steps
     {
         // 快取與結構異動不在 BaseStep 的清資料範圍，前後都要還原回 Migration 基準狀態，避免污染其他情境。
         // 先還原資料庫，Redis 連線失敗時資料表才不會停在改名狀態
+#if USE_POSTGRES
+        await ExecuteSqlAsync("""
+            DO $$
+            BEGIN
+                IF to_regclass('public."Member_Unavailable"') IS NOT NULL THEN
+                    ALTER TABLE "Member_Unavailable" RENAME TO "Member";
+                END IF;
+            END $$;
+            """);
+        await ExecuteSqlAsync("""DROP INDEX IF EXISTS "UX_Member_Name";""");
+        await ExecuteSqlAsync($"""
+            ALTER TABLE "Member" DROP CONSTRAINT IF EXISTS "{EmailUniqueName}";
+            CREATE UNIQUE INDEX IF NOT EXISTS "{EmailUniqueName}" ON "Member" ("Email");
+            """);
+#else
         await ExecuteSqlAsync("IF OBJECT_ID('Member_Unavailable') IS NOT NULL EXEC sp_rename 'Member_Unavailable', 'Member';");
         await ExecuteSqlAsync("""
             IF OBJECT_ID('Member') IS NOT NULL
@@ -44,46 +67,80 @@ public class 會員Step : Steps
                     CREATE UNIQUE INDEX {EmailUniqueName} ON Member (Email);
             END
             """);
+#endif
 
+#if USE_REDIS
         await using var redis = await ConnectRedisAsync();
         await redis.GetDatabase().ExecuteAsync("FLUSHDB");
+#endif
     }
 
     [Given(@"資料庫的 Member Email 有唯一索引")]
     public static Task Given資料庫的MemberEmail有唯一索引()
     {
+#if USE_POSTGRES
+        return ExecuteSqlAsync($"""
+            ALTER TABLE "Member" DROP CONSTRAINT IF EXISTS "{EmailUniqueName}";
+            CREATE UNIQUE INDEX IF NOT EXISTS "{EmailUniqueName}" ON "Member" ("Email");
+            """);
+#else
         return ExecuteSqlAsync($"""
             IF EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '{EmailUniqueName}')
                 ALTER TABLE Member DROP CONSTRAINT {EmailUniqueName};
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = '{EmailUniqueName}')
                 CREATE UNIQUE INDEX {EmailUniqueName} ON Member (Email);
             """);
+#endif
     }
 
     [Given(@"資料庫的 Member Name 有唯一索引")]
     public static Task Given資料庫的MemberName有唯一索引()
     {
+#if USE_POSTGRES
+        return ExecuteSqlAsync("""
+            CREATE UNIQUE INDEX IF NOT EXISTS "UX_Member_Name" ON "Member" ("Name");
+            """);
+#else
         return ExecuteSqlAsync("""
             IF NOT EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = 'UX_Member_Name')
                 CREATE UNIQUE INDEX UX_Member_Name ON Member (Name);
             """);
+#endif
     }
 
     [Given(@"資料庫的 Member Email 有唯一條件約束")]
     public static Task Given資料庫的MemberEmail有唯一條件約束()
     {
+#if USE_POSTGRES
+        return ExecuteSqlAsync($"""
+            DROP INDEX IF EXISTS "{EmailUniqueName}";
+            DO $$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM pg_constraint WHERE conname = '{EmailUniqueName}'
+                ) THEN
+                    ALTER TABLE "Member" ADD CONSTRAINT "{EmailUniqueName}" UNIQUE ("Email");
+                END IF;
+            END $$;
+            """);
+#else
         return ExecuteSqlAsync($"""
             IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID('Member') AND name = '{EmailUniqueName}' AND is_unique_constraint = 0)
                 DROP INDEX {EmailUniqueName} ON Member;
             IF NOT EXISTS (SELECT 1 FROM sys.key_constraints WHERE name = '{EmailUniqueName}')
                 ALTER TABLE Member ADD CONSTRAINT {EmailUniqueName} UNIQUE (Email);
             """);
+#endif
     }
 
     [Given(@"資料庫的 Member 資料表暫時無法使用")]
     public static Task Given資料庫的Member資料表暫時無法使用()
     {
+#if USE_POSTGRES
+        return ExecuteSqlAsync("""ALTER TABLE "Member" RENAME TO "Member_Unavailable";""");
+#else
         return ExecuteSqlAsync("EXEC sp_rename 'Member', 'Member_Unavailable';");
+#endif
     }
 
     [Given(@"資料庫直接將會員 ""(.*)"" 的姓名改為 ""(.*)""")]
@@ -127,6 +184,7 @@ public class 會員Step : Steps
         ReplaceHttpClient(services => services.AddSingleton<IUuidProvider>(new FixedUuidProvider(id)));
     }
 
+#if USE_REDIS
     [Given(@"測試伺服器連不上 Redis")]
     public void Given測試伺服器連不上Redis()
     {
@@ -134,6 +192,7 @@ public class 會員Step : Steps
         ReplaceHttpClient(services => services.PostConfigure<RedisCacheOptions>(options =>
             options.Configuration = "127.0.0.1:1,abortConnect=false,connectTimeout=500,asyncTimeout=500"));
     }
+#endif
 
     [When(@"直接以 MemberRepository 新增 Email ""(.*)""")]
     public async Task When直接以MemberRepository新增(string email)
@@ -151,8 +210,14 @@ public class 會員Step : Steps
         var failure = this.ScenarioContext.Get<Failure>();
         failure.Code.Should().Be(code);
         failure.Exception.Should().NotBeNull();
+#if USE_POSTGRES
+        _ = number;
+        failure.Exception!.GetBaseException().Should().BeOfType<PostgresException>()
+            .Which.SqlState.Should().Be(PostgresErrorCodes.UniqueViolation);
+#else
         failure.Exception!.GetBaseException().Should().BeOfType<SqlException>()
             .Which.Number.Should().Be(number);
+#endif
     }
 
     [Given(@"資料庫依序新增 Member 資料")]
@@ -222,6 +287,7 @@ public class 會員Step : Steps
     [Then(@"分頁快取已寫入")]
     public static async Task Then分頁快取已寫入()
     {
+#if USE_REDIS
         // 確認快取確實寫入，後續的快取斷言才有意義
         await using var redis = await ConnectRedisAsync();
         var server = redis.GetServer(redis.GetEndPoints().Single());
@@ -236,14 +302,21 @@ public class 會員Step : Steps
         }
 
         Xunit.Assert.Fail("10 秒內 Redis 沒有任何快取鍵");
+#else
+        await Task.CompletedTask;
+#endif
     }
 
     [Then(@"分頁快取不應被寫入")]
     public static async Task Then分頁快取不應被寫入()
     {
+#if USE_REDIS
         await using var redis = await ConnectRedisAsync();
         var server = redis.GetServer(redis.GetEndPoints().Single());
         (await server.DatabaseSizeAsync()).Should().Be(0, "無效分頁參數不應寫入 Redis 快取");
+#else
+        await Task.CompletedTask;
+#endif
     }
 
     [Then(@"預期回傳內容中路徑 ""(.*)"" 不為空")]
@@ -293,6 +366,7 @@ public class 會員Step : Steps
         this.ScenarioContext.SetServiceProvider(server.Services);
     }
 
+#if USE_REDIS
     private static Task<ConnectionMultiplexer> ConnectRedisAsync()
     {
         // 只連 BaseStep 自己建立的容器，不讀環境變數，避免 FLUSHDB 清到本機其他 Redis
@@ -303,15 +377,24 @@ public class 會員Step : Steps
         return ConnectionMultiplexer.ConnectAsync(options);
     }
 
+#endif
     private static MemberDbContext CreateDbContext()
     {
         var connectionString = Environment.GetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING))
             ?? throw new InvalidOperationException($"缺少環境變數 {nameof(SYS_DATABASE_CONNECTION_STRING)}");
         var options = new DbContextOptionsBuilder<MemberDbContext>()
+#if USE_POSTGRES
+            .UseNpgsql(connectionString)
+#else
             .UseSqlServer(connectionString)
+#endif
             .Options;
         var dbContext = new MemberDbContext(options);
+#if USE_POSTGRES
+        Testing.Common.NpgsqlGenerateScript.OnlySupportLocal(connectionString);
+#else
         Testing.Common.SqlServerGenerateScript.OnlySupportLocal(connectionString);
+#endif
         return dbContext;
     }
 

@@ -8,7 +8,9 @@
 
     <ItemGroup>
       <PackageReference Include="Microsoft.Extensions.Caching.Memory" />
-      <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" />
+      <!--#if (USE_REDIS)-->
+      <PackageReference Include="Microsoft.Extensions.Caching.StackExchangeRedis" Condition="'$(TemplateRedis)' != 'false'" />
+      <!--#endif-->
       <PackageReference Include="Microsoft.Extensions.DependencyInjection.Abstractions" />
     </ItemGroup>
 

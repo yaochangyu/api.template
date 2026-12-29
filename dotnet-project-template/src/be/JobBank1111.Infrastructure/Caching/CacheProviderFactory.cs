@@ -3,12 +3,14 @@ using Microsoft.Extensions.Caching.Memory;
 
 namespace JobBank1111.Infrastructure.Caching;
 
+#if USE_REDIS
 public enum CacheProviderType
 {
     Memory,
     Redis
 }
 
+#endif
 public class CacheProviderOptions
 {
     public TimeSpan? SlidingExpiration { get; set; }
@@ -18,7 +20,11 @@ public class CacheProviderOptions
 
 public interface ICacheProviderFactory
 {
+#if USE_REDIS
     ICacheProvider Create(CacheProviderType type);
+#else
+    ICacheProvider Create();
+#endif
 }
 
 public class CacheProviderFactory : ICacheProviderFactory
@@ -36,6 +42,7 @@ public class CacheProviderFactory : ICacheProviderFactory
         this._cacheProviderOptions = cacheProviderOptions;
     }
 
+#if USE_REDIS
     public ICacheProvider Create(CacheProviderType type)
     {
         return type switch
@@ -45,4 +52,10 @@ public class CacheProviderFactory : ICacheProviderFactory
             _ => throw new ArgumentException($"Unsupported cache provider: {type}")
         };
     }
+#else
+    public ICacheProvider Create()
+    {
+        return new MemoryCacheProvider(this._memoryCache, this._cacheProviderOptions);
+    }
+#endif
 }
