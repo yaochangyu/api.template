@@ -155,4 +155,15 @@ jobs:
           key: ${{ runner.os }}-nuget-${{ hashFiles('dotnet-project-template/src/be/Directory.Packages.props', 'dotnet-project-template/src/be/**/*.csproj') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
+      - name: Install ripgrep (pinned version with SHA256 verification)
+        run: |
+          RG_VERSION="16.0.0"
+          RG_SHA256="54268ab4643c00a290a29b0086066d64b3f56236dd805ec64629a86f9bd29fd0"
+          RG_DIR="ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl"
+          curl -fsSL "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/${RG_DIR}.tar.gz" -o /tmp/rg.tar.gz
+          echo "${RG_SHA256}  /tmp/rg.tar.gz" | sha256sum -c -
+          mkdir -p "${HOME}/.local/bin"
+          tar -xzf /tmp/rg.tar.gz -C "${HOME}/.local/bin" --strip-components=1 "${RG_DIR}/rg"
+          rm -f /tmp/rg.tar.gz
+          echo "${HOME}/.local/bin" >> "${GITHUB_PATH}"
       - run: ./scripts/verify-template.sh ${{ matrix.db }} ${{ matrix.redis }}

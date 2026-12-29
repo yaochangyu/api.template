@@ -90,6 +90,12 @@ assert_check_fails() {
     echo "[PASS] 故意破壞 ./scripts/check.sh ${target} 如預期失敗 (exit=${rc})"
 }
 
+case_check_scripts() {
+    step "驗收腳本自我測試：壞的要被擋、正常的不可誤擋（假 dotnet／docker／API，不需容器）"
+    reset_work_dir
+    PYTHONDONTWRITEBYTECODE=1 timeout 300 python3 "${WORK_DIR}/scripts/test_checks.py"
+}
+
 case_clean_fast() {
     step "正常副本通過 fast 檢查（並驗證四項子檢查皆實際執行）"
     reset_work_dir
@@ -575,6 +581,7 @@ fi
 step "2/2 依模式 (${MODE}) 執行檢查驗證"
 case "${MODE}" in
     fast)
+        run_timed_case "check-scripts" case_check_scripts
         run_timed_case "clean-fast" case_clean_fast
         run_timed_case "break-build" case_break_build
         run_timed_case "add-warning" case_add_warning
@@ -593,6 +600,7 @@ case "${MODE}" in
         run_timed_case "interrupt-cleanup" case_interrupt_cleanup
         ;;
     all)
+        run_timed_case "check-scripts" case_check_scripts
         run_timed_case "clean-fast" case_clean_fast
         run_timed_case "break-build" case_break_build
         run_timed_case "add-warning" case_add_warning
@@ -608,6 +616,7 @@ case "${MODE}" in
         run_timed_case "quickstart" case_quickstart
         run_timed_case "interrupt-cleanup" case_interrupt_cleanup
         ;;
+    check-scripts) run_timed_case "check-scripts" case_check_scripts ;;
     clean-fast) run_timed_case "clean-fast" case_clean_fast ;;
     break-build) run_timed_case "break-build" case_break_build ;;
     add-warning) run_timed_case "add-warning" case_add_warning ;;
@@ -623,7 +632,7 @@ case "${MODE}" in
     quickstart) run_timed_case "quickstart" case_quickstart ;;
     interrupt-cleanup) run_timed_case "interrupt-cleanup" case_interrupt_cleanup ;;
     *)
-        echo "未知模式: ${MODE}（可用：fast|heavy|all|clean-fast|break-build|add-warning|break-unit|break-link|uncentralized-pkg|vuln-mock|unknown-target|break-quickstart|workflow-contract|lock-behavior|integration|quickstart|interrupt-cleanup）" >&2
+        echo "未知模式: ${MODE}（可用：fast|heavy|all|check-scripts|clean-fast|break-build|add-warning|break-unit|break-link|uncentralized-pkg|vuln-mock|unknown-target|break-quickstart|workflow-contract|lock-behavior|integration|quickstart|interrupt-cleanup）" >&2
         exit 2
         ;;
 esac

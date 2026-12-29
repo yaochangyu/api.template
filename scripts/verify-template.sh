@@ -46,6 +46,12 @@ if [[ "${MODE}" == "full" ]] && { [[ -z "${DB_CHOICE}" ]] || [[ -z "${REDIS_CHOI
     exit 2
 fi
 
+# 殘留掃描全部靠 rg；沒有它時掃描會靜默通過，所以直接失敗
+if ! command -v rg >/dev/null 2>&1; then
+    echo "[FAIL] 找不到 rg (ripgrep)，無法掃描產出殘留；請先安裝 ripgrep" >&2
+    exit 1
+fi
+
 WORK_DIR=""
 API_PID=""
 COMPOSE_STARTED=0

@@ -12,22 +12,74 @@ import subprocess
 import sys
 import tempfile
 
-# 指向範本 repo 內部檔案，或舊做法（clone 整個 repo 後刪 .git）
+# 指向範本 repo 內部檔案；單獨提到 .claude/skills/，或前面帶路徑、變數的 dotnet-project-template 不算
 OUTSIDE = re.compile(
-    r"\.\./|(?<![~\w/\\])\.claude/|FileResolver|development-rules|decision-framework"
-    r"|(?<!api-template/)(?<!api-template\\)dotnet-project-template"
-    r"|rm -rf \.git\b|Remove-Item[^\n]*\.git\b"
+    r"\.\./|FileResolver|development-rules|decision-framework"
+    r"|(?<![~\w/\\])\.claude/(?!skills(?:/(?![\w.<{$*-])|(?![\w/-])))"
+    r"|(?<![/\\])dotnet-project-template"
 )
+# 會覆蓋或刪掉使用者資料的指令（含舊做法：clone 整個 repo 後刪 .git）
+DESTRUCTIVE = re.compile(
+    r"dotnet\s+new\s+api-template\b[^\n`（。，；]*?(?<![\w-])--force\b"
+    r"|(?<![\w-])rm[ \t]+(?:-\S+[ \t]+)*?(?:-[A-Za-z]*[rR][A-Za-z]*|--recursive)(?:[ \t]+-\S+)*[ \t]+(?=[^\s`-])[^\s`]+"
+    r"|(?i:Remove-Item)\b[^\n`]*?(?:(?i:-Recurse)|\.git\b)"
+    r"|git\s+clone\b[^\n`]*?[ \t]\.(?=[ \t]*(?:$|`|&&|;|\||#))"
+    r"|git\s+clean\b[^\n`]*?[ \t](?:-[A-Za-z]*f[A-Za-z]*|--force)(?![\w-])"
+)
+QUOTED = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')(?:[ \t]+#.*)?""")
+
+
+def read_text(path: pathlib.Path) -> str | None:
+    """不是 UTF-8 文字檔時回傳 None。"""
+    try:
+        text = path.read_text(encoding="utf-8-sig")
+    except (UnicodeDecodeError, OSError):
+        return None
+    return None if "\0" in text else text
 
 
 def frontmatter_errors(skill_md: pathlib.Path) -> list[str]:
-    text = skill_md.read_text(encoding="utf-8-sig").replace("\r\n", "\n")
-    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    text = read_text(skill_md)
+    if text is None:
+        return ["無法讀取（非 UTF-8 文字檔）"]
+    m = re.match(r"---\n(.*?)\n---[ \t]*\n", text.replace("\r\n", "\n"), re.S)
     if not m:
         return ["缺少 frontmatter（檔案須以 --- 開頭）"]
-    fields = dict(re.findall(r"^([A-Za-z-]+):[ \t]*(.*)$", m[1], re.M))
-    errors = []
-    name, description = fields.get("name", "").strip(), fields.get("description", "").strip()
+    lines = m[1].split("\n")
+    fields: dict[str, str] = {}
+    errors: list[str] = []
+    i = 0
+    while i < len(lines):
+        line = lines[i]
+        i += 1
+        field = re.match(r"([A-Za-z0-9_-]+):(?:[ \t]+(.*))?$", line)
+        if not field:
+            if line.strip() and not line.startswith("#"):
+                errors.append(f"frontmatter 無法解析 '{line}'")
+            continue
+        key, raw = field[1], (field[2] or "").strip()
+        body = []
+        while i < len(lines) and (not lines[i].strip() or lines[i][0] in " \t-"):
+            body.append(lines[i].strip())
+            i += 1
+        rest = " ".join(x for x in body if x)
+        value = raw
+        if re.fullmatch(r"[>|][+-]?\d*", raw):
+            value = rest
+            if not rest:
+                errors.append(f"frontmatter {key} 的多行寫法沒有內容")
+        elif raw.startswith(('"', "'")):
+            quoted = QUOTED.fullmatch(f"{raw} {rest}".strip())
+            if quoted:
+                value = quoted[1][1:-1]
+            else:
+                errors.append(f"frontmatter {key} 引號不成對")
+        elif not raw:
+            value = rest
+        elif not raw.startswith(("[", "{")) and re.search(r":(\s|$)", raw):
+            errors.append(f"frontmatter {key} 含「冒號加空格」須加引號")
+        fields[key] = value.strip()
+    name, description = fields.get("name", ""), fields.get("description", "")
     if name != skill_md.parent.name or not re.fullmatch(r"[a-z0-9-]{1,64}", name):
         errors.append(f"frontmatter name '{name}' 須為小寫、數字、連字號且與資料夾同名")
     if not 0 < len(description) <= 1024:
@@ -41,11 +93,21 @@ def main() -> int:
         print(f"[FAIL] 缺少 {skill}/SKILL.md", file=sys.stderr)
         return 1
     errors = [f"SKILL.md {e}" for e in frontmatter_errors(skill / "SKILL.md")]
+    unreadable_md = False
     for path in sorted(p for p in skill.rglob("*") if p.is_file()):
         rel = path.relative_to(skill).as_posix()
-        for no, line in enumerate(path.read_text(encoding="utf-8-sig").splitlines(), 1):
+        text = read_text(path)
+        if text is None:
+            errors.append(f"{rel} 無法讀取（非 UTF-8 文字檔）")
+            unreadable_md |= path.suffix == ".md"
+            continue
+        # 行尾 \ 或 ` 的續行併成一行，指令拆行也抓得到
+        text = re.sub(r"[ \t][\\`][ \t]*\r?\n[ \t]*", " ", text)
+        for no, line in enumerate(text.splitlines(), 1):
             if m := OUTSIDE.search(line):
                 errors.append(f"{rel}:{no} 引用資料夾外的內容 '{m[0]}'")
+            if m := DESTRUCTIVE.search(line):
+                errors.append(f"{rel}:{no} 不可使用會覆蓋或刪除資料的指令 '{m[0]}'")
 
     with tempfile.TemporaryDirectory() as tmp:
         copy = pathlib.Path(tmp) / skill.name
@@ -56,7 +118,7 @@ def main() -> int:
         links = subprocess.run(
             [sys.executable, str(checker), str(copy)], capture_output=True, text=True, env=env
         )
-        if links.returncode != 0:
+        if links.returncode != 0 and not unreadable_md:
             if "失效" not in links.stdout:
                 raise SystemExit(f"check_links.py 執行失敗：{links.stderr}")
             errors += [f"連結 {line}" for line in links.stdout.splitlines()[1:]]

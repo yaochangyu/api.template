@@ -40,6 +40,11 @@ FORBIDDEN_FILES = re.compile(
 REPO_ONLY = re.compile(
     r"api[.-]template|yaochangyu|dotnet-project-template|範本 ?repo|本範本|FileResolver"
     r"|verify-template|scripts/check\.sh"
+    # 不帶進新專案的 skill、agent、文件，以及個人電腦路徑
+    r"|/security-(?!review\b)[a-z*]|\bsecurity-(?:check|deep-review|fast-scan)|webapi-real-testing"
+    r"|(?:feature-development|architecture-review|testing-strategy|project-setup)-agent"
+    r"|development-rules|decision-framework"
+    r"|(?<![\w.~-])/home/[\w.-]+|[A-Za-z]:[\\/]+Users[\\/]"
 )
 # 產出檢查既有的殘留掃描之外，指南特有的「不成立說明」
 NOT_TRUE = {
@@ -47,9 +52,62 @@ NOT_TRUE = {
     "postgres": re.compile(r"nvarchar|ONLINE = ON|\b2601\b|\b2627\b|SqlException|SQL\s*Server", re.I),
     "sqlserver": re.compile(r"postgres|npgsql|CONCURRENTLY", re.I),
 }
-TASK_USE = re.compile(r"(?:^\s*|`|\$\s+|&&\s*)task[ \t]+([a-z][a-z0-9-]*)")
+# task 指令：可帶旗標與環境變數，前面可接 ; && | $ 或清單符號
+TASK_FLAG = r"(?:(?:-[dtoCI]|--dir|--taskfile|--output|--concurrency|--interval)[= ][ \t]*[^-\s]\S*|--?[A-Za-z][\w-]*(?:=\S+)?)"
+TASK_CMD = rf"task[ \t]+(?:{TASK_FLAG}[ \t]+)*([a-z][a-z0-9-]*)"
+TASK_USE = re.compile(rf"(?:^[ \t]*(?:-[ \t]+)?(?:[A-Z_]+=\S*[ \t]+)*|[;&|][ \t]*|\$[ \t]+){TASK_CMD}")
+# 不在反引號內時，只認整個清單項就是指令的寫法
+TASK_ITEM = re.compile(rf"^[ \t]*(?:[-*+]|\d+\.)[ \t]+{TASK_CMD}[ \t]*(?=$|[（(：:#])")
+# 這些語言的程式區塊裡 task 不是指令
+NOT_SHELL = {"cs", "csharp", "c#", "json", "xml", "gherkin", "feature", "sql"}
+DOC_USE = re.compile(r"`([^`\s]+\.(?:md|feature|yml))(?:#[^`\s]*)?`")
+# 「官方 `…`」指的是外部專案文件的路徑，只略過被指定的那幾個
+OFFICIAL = re.compile(r"官方(?:文件)?[ \t]*`[^`]*`(?:[ \t]*[、,，][ \t]*`[^`]*`)*")
+# CLAUDE.md 與 CODING_STANDARDS.md 的最低內容
+RULE_IDS = ("E2", "L1", "Q3", "V1")
 PATH_USE = re.compile(r"(?<![\w./-])((?:src/be|docs?|env|k8s|\.claude)/[^\s`\"'()<>\[\]|，。、；：（）]*)")
 CS_USE = re.compile(r"`([^`\s/{}<>*]+\.cs)`")
+
+
+def task_uses(text: str):
+    """(行號, task 名稱)；只看反引號、程式區塊與整行是指令的清單項。"""
+    fence = lang = None
+    for no, line in enumerate(text.splitlines(), 1):
+        mark = re.match(r"\s*(`{3,}|~{3,})\s*([^\s`]*)", line)
+        if mark and not fence:
+            fence, lang = mark[1], mark[2].lower()
+        elif mark and mark[1].startswith(fence) and not mark[2]:
+            fence = None
+        elif fence:
+            if lang not in NOT_SHELL:
+                yield from ((no, name) for name in TASK_USE.findall(line))
+        else:
+            for span in re.findall(r"`([^`]+)`", line):
+                yield from ((no, name) for name in TASK_USE.findall(span))
+            yield from ((no, name) for name in TASK_ITEM.findall(line))
+
+
+def content_errors(out: pathlib.Path) -> list[str]:
+    errors = []
+    standards = out / "CODING_STANDARDS.md"
+    if standards.is_file():
+        text = standards.read_text(encoding="utf-8-sig")
+        for rule in RULE_IDS:
+            if not re.search(rf"^[ \t]*(?:[-*|]|#{{1,6}})[ \t]*\**{rule}\b", text, re.M):
+                errors.append(f"CODING_STANDARDS.md 缺少條文 {rule}")
+    claude = out / "CLAUDE.md"
+    if claude.is_file():
+        targets = {
+            os.path.normpath(t)
+            for t in re.findall(r"\]\(<?([^)>#\s]+)", claude.read_text(encoding="utf-8-sig"))
+        }
+        if "CODING_STANDARDS.md" not in targets:
+            errors.append("CLAUDE.md 沒有連到 CODING_STANDARDS.md")
+        for skill in SKILLS:
+            folder = f".claude/skills/{skill}"
+            if not targets & {folder, f"{folder}/SKILL.md"}:
+                errors.append(f"CLAUDE.md 沒有連到 skill {skill}")
+    return errors
 
 
 def main() -> int:
@@ -81,6 +139,9 @@ def main() -> int:
         elif FORBIDDEN_FILES.search(f):
             errors.append(f"不應帶入 {f}")
 
+    errors += content_errors(out)
+    names = {pathlib.PurePosixPath(f).name for f in files}
+
     taskfile = (out / "Taskfile.yml").read_text(encoding="utf-8-sig")
     tasks = set(re.findall(r"^  ([A-Za-z0-9_-]+):\s*$", taskfile.split("\ntasks:", 1)[-1], re.M))
     cs_names = {pathlib.PurePosixPath(f).name for f in files if f.endswith(".cs")}
@@ -88,25 +149,31 @@ def main() -> int:
 
     for f in (f for f in files if f.endswith(".md")):
         is_guide = f in ROOT_GUIDES or f.startswith((".claude/", "docs/"))
-        for no, line in enumerate((out / f).read_text(encoding="utf-8-sig").splitlines(), 1):
+        text = (out / f).read_text(encoding="utf-8-sig")
+        errors += [f"{f}:{no} Taskfile 沒有 task {name}" for no, name in task_uses(text) if name not in tasks]
+        for no, line in enumerate(text.splitlines(), 1):
             where = f"{f}:{no}"
             if m := REPO_ONLY.search(line):
                 errors.append(f"{where} 範本 repo 專屬說明 '{m[0]}'")
             for rule in rules:
                 if m := rule.search(line):
                     errors.append(f"{where} {db}/{redis} 不成立的說明 '{m[0]}'")
-            for name in TASK_USE.findall(line):
-                if name not in tasks:
-                    errors.append(f"{where} Taskfile 沒有 task {name}")
             if not is_guide:
                 continue
-            # 「官方 …」是外部專案文件的路徑
-            for path in PATH_USE.findall("" if "官方" in line else line):
+            line = OFFICIAL.sub("", line)
+            for path in PATH_USE.findall(line):
                 path = path.split("#")[0].rstrip(".,:;/")
                 if re.search(r"[{}*$…]|\.\.\.|Xxx", path) or path == "env/local.env":
                     continue
                 if not (out / path).exists():
                     errors.append(f"{where} 路徑不存在 {path}")
+            for doc in DOC_USE.findall(line):
+                # 佔位、網址、個人目錄、單講副檔名（.feature）不查
+                if re.search(r"[{}<>*$~…]|\.\.\.|Xxx|://", doc) or (doc.startswith(".") and "/" not in doc):
+                    continue
+                candidates = ((out / f).parent / doc, out / doc.lstrip("/"))
+                if not any(c.exists() for c in candidates) and not ("/" not in doc and doc in names):
+                    errors.append(f"{where} 文件不存在 {doc}")
             for name in CS_USE.findall(line):
                 if not name[0].isdigit() and "Xxx" not in name and name not in cs_names:
                     errors.append(f"{where} 檔案不存在 {name}")
