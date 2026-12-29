@@ -1,167 +1,49 @@
 ---
 name: caching-strategy
-description: 快取策略與多層快取設計技能，協助開發者實作 L1 Memory + L2 Redis 分層快取，包含 TTL 管理、版本控制與失效策略。
+description: 新增快取、改分頁查詢或寫入會影響清單時用：現有的分頁快取、版本鍵失效、快取鍵與不可快取的資料。
 ---
 
-### ⚠️ 前置條件
-本 SKILL 須搭配閱讀：
-- [開發規則](../../development-rules.md)
-- [決策框架 - 快取策略](../../decision-framework.md#快取策略決策)
+# 快取
 
-# Caching Strategy Skill
+## 現有做法
 
-## 描述
-多層快取設計與實作技能，協助開發者設計高效快取架構，支援記憶體快取（L1）與 Redis（L2）分層備援。
+[MemberRepository.cs](../../../src/be/JobBank1111.Job.WebAPI/Member/MemberRepository.cs) 直接用 `IDistributedCache`，只快取 offset 分頁；cursor 分頁與單筆查詢不快取。只有一層快取。
+<!--#if (USE_REDIS)-->
 
-## 職責
-- 多層快取架構設計與選擇
-- Redis 配置與連線管理
-- 快取 TTL 與版本控制
-- 快取失效策略決策
-- 效能度量與監控
+`IDistributedCache` 的實作是 Redis（環境變數 `SYS_REDIS_URL`），多個執行個體共用。
+<!--#else-->
 
-## 核心概念
+`IDistributedCache` 的實作是記憶體版（`AddDistributedMemoryCache`），每個執行個體各自一份：部署多台時，快取與失效不會互相同步。
+<!--#endif-->
 
-### 多層快取架構
+| 項目 | 值 |
+|------|----|
+| 分頁鍵 | `MemberData:{版本}:{pageIndex}:{pageSize}`（[CacheKeys.cs](../../../src/be/JobBank1111.Job.WebAPI/CacheKeys.cs)） |
+| 版本鍵 | `MemberData:version`，沒有時視為 `0` |
+| 分頁 TTL | 5 分鐘 |
+| 版本 TTL | 分頁 TTL 的 2 倍 |
+| 略過快取 | 請求標頭 `cache-control: no-cache`（`GetNoCache`）；略過讀取，查到的結果仍寫回 |
 
-#### L1 快取 (記憶體內快取 - IMemoryCache)
-- **特點**: 超快速存取（毫秒級）、進程內、數據不共享
-- **適用場景**: 頻繁存取的小型數據（< 1MB）、應用初始化數據
-- **缺點**: 單機限制、不支援分散式共用
+## 失效：換版本
 
-#### L2 快取 (分散式快取 - Redis)
-- **特點**: 速度快（毫秒級）、可跨實例共用、支援複雜結構
-- **適用場景**: 中等大小數據、需要多實例共用的數據
-- **缺點**: 網路延遲、依賴外部服務
+分頁組合無法逐一列舉，寫入成功後把版本鍵換成新的 GUID，舊分頁自然過期。新增任何改變清單內容的寫入，都要呼叫 `InvalidatePagesAsync()`。
 
-#### 快取備援策略
-```
-讀取流程:
-1. 檢查 L1 快取
-   ├─ 命中 → 直接返回
-   └─ 未命中 ↓
-2. 檢查 L2 快取 (Redis)
-   ├─ 命中 → 寫入 L1、返回
-   └─ 未命中 ↓
-3. 從資料庫讀取
-   └─ 寫入 L1 + L2、返回
-```
+三個順序不可顛倒：
 
-## 快取鍵命名規範
+- 讀取時**先取版本、再查資料庫**，查詢期間有人寫入時，舊資料只會落在舊版本的鍵。
+- 寫入時**先存資料庫、再換版本**。
+- 換版本用 `CancellationToken.None`：資料已寫入，請求取消也要完成失效。
+<!--#if (USE_REDIS)-->
 
-**格式**: `{feature}:{operation}:{parameters}` (冒號分隔)
+Redis 失效時：寫入端捕捉 `RedisException`、`RedisTimeoutException`，記一次警告，不讓新增失敗（[會員.Redis.feature](../../../src/be/JobBank1111.Job.IntegrationTest/_02_Member/會員.Redis.feature)）；分頁最多舊 5 分鐘。讀取端沒有攔截，Redis 連不上時 offset 查詢回 500。
+<!--#endif-->
 
-**範例**:
-```
-members:page:0:10              # 會員列表分頁 0-10
-member:email:test@example.com  # 特定郵件會員
-order:detail:12345             # 訂單詳情 ID=12345
-product:list:category:electronics  # 分類商品列表
-```
+## 新增快取時
 
-## TTL (Time To Live) 管理
+- 先確認讀取頻率高、資料可以容忍延遲。
+- 鍵用 `nameof(CacheKeys.X)` 開頭，加上區分結果的每個參數。
+- 鍵與值不放密碼、token；鍵不放 Email 等個資（鍵會出現在快取監看與日誌）。
+- 一定設 `AbsoluteExpirationRelativeToNow`。
+- 寫出失效方式，並加整合測試：寫入後下一次查詢看得到（[會員.feature](../../../src/be/JobBank1111.Job.IntegrationTest/_02_Member/會員.feature)）。
 
-### 建議的 TTL 策略
-
-| 資料類型 | TTL | 原因 |
-|---------|-----|------|
-| 會員資訊 | 30-60 分鐘 | 中等變更頻率 |
-| 產品目錄 | 1-4 小時 | 低變更頻率 |
-| 設定數據 | 24 小時 | 很少變更 |
-| 會話數據 | 15-30 分鐘 | 高安全要求 |
-| 使用者權限 | 5-10 分鐘 | 中等安全要求 |
-| 訂單狀態 | 5 分鐘 | 實時性要求高 |
-
-## 快取失效策略
-
-### 1. 時間型失效 (TTL)
-- **自動過期**: 依據 TTL 自動清除
-- **適用**: 大多數場景
-- **優點**: 實作簡單、無額外依賴
-- **缺點**: 過期延遲、無法及時同步
-
-### 2. 事件型失效 (主動清除)
-**資料修改時立即移除相關快取鍵**。範本的 [ICacheProvider](../../../dotnet-project-template/src/be/JobBank1111.Infrastructure/Caching/ICacheProvider.cs) 與 `IDistributedCache` 只能依完整鍵移除，不支援萬用字元或標籤批次清除：
-```csharp
-// cache 是 IDistributedCache；ICacheProvider.RemoveAsync 不接受 CancellationToken
-// 分頁鍵無法逐一列舉，改換版本讓所有分頁一次失效；寫法見 MemberRepository
-await cache.SetStringAsync($"{nameof(CacheKeys.MemberData)}:version", Guid.NewGuid().ToString("N"),
-    options, CancellationToken.None);
-```
-
-### 3. 版本控制
-```csharp
-// 版本前綴策略：快取鍵包含版本號
-const string VERSION = "v2";
-var cacheKey = $"{VERSION}:member:email:test@example.com";
-// 版本更新時無需主動清除，新版本鍵與舊版本共存
-// 可配置最舊版本自動過期
-```
-
-## 決策檢查清單
-
-實作快取時，應檢查：
-
-- [ ] **是否應該快取此數據？**
-  - 讀取頻率是否足夠高？
-  - 更新頻率是否足夠低？
-  - 數據量是否不太大？
-  
-- [ ] **選擇快取層級**
-  - [ ] L1 (IMemoryCache) — 單機高速存取
-  - [ ] L1 + L2 (Redis) — 分散式共用
-  
-- [ ] **TTL 設定是否合理**
-  - [ ] 是否設定過短（頻繁重新計算）
-  - [ ] 是否設定過長（過期延遲）
-  - [ ] 是否有特殊時間考量（營業時間、時區）
-  
-- [ ] **失效策略選擇**
-  - [ ] TTL 自動過期（無額外代碼）
-  - [ ] 事件型主動清除（實時性強）
-  - [ ] 版本控制（零停機更新）
-  
-- [ ] **快取雪崩防護**
-  - [ ] 快取失效時是否會同時大量查詢資料庫？
-  - [ ] 是否實現了快取預熱機制？
-  - [ ] 是否有降級方案（快取不可用時）？
-
-## 常見反模式（避免）
-
-以下程式僅為示意，方法簽章不對應範本的快取介面。
-
-### ❌ 反模式 1: 快取所有數據
-```csharp
-// 不要這樣做 — 快取太多數據導致記憶體溢出
-var users = await db.Users.ToListAsync();
-await cache.SetAsync("all-users", users);  // ❌ 超大資料集
-```
-
-### ❌ 反模式 2: 無版本的長期 TTL
-```csharp
-// 不要這樣做 — 資料遺失風險高
-await cache.SetAsync("config", data, TimeSpan.FromDays(30));  // ❌ 30 天无法更新
-```
-
-### ❌ 反模式 3: 快取機密信息
-```csharp
-// 不要這樣做 — 安全風險
-await cache.SetAsync("user-password", pwd);  // ❌ 不應快取
-await cache.SetAsync("api-token", token);    // ❌ 不應快取
-```
-
-## 實作範例
-
-開發者應參考專案內的實際實作代碼：
-
-**快取提供者**：
-```bash
-node .claude/skills/shared/FileResolver.js get-content \
-  dotnet-project-template/src/be/JobBank1111.Infrastructure/Caching/CacheProviderFactory.cs
-```
-
-**Redis 配置**：
-```bash
-node .claude/skills/shared/FileResolver.js get-content \
-  dotnet-project-template/env/local.env.example
-```
+[CacheProviderFactory.cs](../../../src/be/JobBank1111.Infrastructure/Caching/CacheProviderFactory.cs) 提供 `ICacheProvider` 抽象，已註冊但會員功能沒有使用；`DEFAULT_CACHE_EXPIRATION` 只影響它。

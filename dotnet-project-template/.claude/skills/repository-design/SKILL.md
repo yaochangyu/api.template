@@ -1,83 +1,66 @@
 ---
 name: repository-design
-description: Repository 設計指導技能，協助開發者根據業務需求選擇最合適的 Repository 設計策略（資料表導向 vs 需求導向 vs 混合模式）。
+description: 新增 Repository 或決定查詢、寫入放在哪個 Repository 時用：資料表導向與需求導向的判斷、多表寫入、方法命名。
 ---
 
-### ⚠️ 前置條件
-本 SKILL 須搭配閱讀：
-- [開發規則](../../development-rules.md)
-- [決策框架 - 資料庫選擇](../../decision-framework.md#資料庫選擇決策)
+# Repository 設計
 
-# Repository Design Skill
-
-## 描述
-Repository 設計指導技能，協助開發者根據業務需求選擇最合適的 Repository 設計策略（資料表導向 vs 需求導向）。
-
-## 職責
-- 分析業務需求複雜度
-- 建議設計策略（資料表導向/需求導向/混合）
-- 提供決策檢查清單
-- 產生 Repository 程式碼範本
-
-## 能力
-
-### 1. 設計策略分析
-- 評估業務邏輯複雜度
-- 判斷是否需要跨表操作
-- 識別交易需求
-
-### 2. 互動式決策引導
-透過結構化問答幫助選擇設計策略
-
-### 3. 程式碼範本產生
-- 資料表導向 Repository 範本
-- 需求導向 Repository 範本
-
-## 設計策略
-
-### 策略 A：資料表導向（適合小型專案）
-- 一個 Repository 對應一個資料表
-- 簡單 CRUD 操作
-- 適合：< 10 個資料表、1-3 人團隊
-
-### 策略 B：需求導向（推薦中大型專案）
-- 一個 Repository 封裝完整業務操作
-- 跨表操作、交易管理
-- 適合：> 10 個資料表、複雜業務邏輯
-
-### 策略 C：混合模式（本專案採用）
-- 簡單主檔用資料表導向
-- 複雜業務用需求導向
-- 靈活調整
+Repository 放資料存取與查詢、要一起成敗的寫入與其交易、把預期的資料庫例外轉成 `Failure`。業務規則與外部服務呼叫放 Handler。實例：[MemberRepository.cs](../../../src/be/JobBank1111.Job.WebAPI/Member/MemberRepository.cs)（資料表導向；目前沒有需求導向的實例）。
 
 ## 決策檢查清單
 
-本節是 Repository 劃分的唯一判斷標準。
+**先看交易**：有多表寫入要一起成功或失敗（主表與其明細表除外）→ 需求導向，放在同一個 Repository 方法（[交易](../ef-core/SKILL.md#交易)）。
 
-**先看交易**：有多表寫入要一起成功或失敗（主表與其明細表除外）→ 一定用需求導向，放在同一個 Repository 方法（寫法見[交易管理](../ef-core/SKILL.md#4-交易管理)）。
-
-否則看下面四項，**2 個以上為「是」建議用需求導向**，不然用資料表導向：
+否則看下面四項，2 個以上為「是」用需求導向，不然用資料表導向：
 
 - [ ] 涉及 3 個以上資料表？
 - [ ] 業務邏輯需要多步驟協調？
-- [ ] 多個 API 端點共用此業務邏輯？
+- [ ] 多個 API 端點共用此邏輯？
 - [ ] 預期會擴展更多相關功能？
 
-只隨主表存在的明細表（如 OrderItem）不另建 Repository，由主表的 Repository 處理。
+只隨主表存在的明細表由主表的 Repository 處理。命名：資料表導向 `{資料表}Repository`，需求導向 `{業務領域}Repository`。
 
-命名：資料表導向 `{TableName}Repository`；需求導向 `{BusinessDomain}Repository`。
+從資料表導向改為需求導向的時機：同一段邏輯在多個 Handler 重複、多個 Repository 的寫入必須一起成敗、出現 N+1。
 
-## 參考文件
-- [Repository 實作規則](./references/repository-pattern-best-practices.md)
+## 規則
 
-## 實作參考
+- 以 `IDbContextFactory<MemberDbContext>` 建立 DbContext 並 `await using`（[說明](../ef-core/SKILL.md#dbcontextfactory)）。
+- 方法名稱表達意圖（`QueryEmailAsync`、`GetMembersCursorAsync`）。不回傳 `IQueryable`，不接收 `Expression` 查詢條件，不建泛型 `Repository<T>`。
+- 查詢回傳功能自己的模型（如 [Member.cs](../../../src/be/JobBank1111.Job.WebAPI/Member/Member.cs)、[GetMemberResponse.cs](../../../src/be/JobBank1111.Job.WebAPI/Member/GetMemberResponse.cs)），不回傳 EF 實體。
+- 在 [Program.cs](../../../src/be/JobBank1111.Job.WebAPI/Program.cs) 以 `AddScoped` 註冊。
+- 寫入會改變清單內容時，要讓分頁快取失效（[caching-strategy](../caching-strategy/SKILL.md)）。
 
-取得真實 Repository 實作範例（透過 FileResolver）：
+## 寫法
 
-**資料表導向（簡單操作）**：
-```bash
-node .claude/skills/shared/FileResolver.js get-content \
-  dotnet-project-template/src/be/JobBank1111.Job.WebAPI/Member/MemberRepository.cs
+依主鍵更新。查無資料回 `null`，由 Handler 決定是否算失敗：
+
+```csharp
+public async Task<Result<Member?, Failure>> RenameAsync(string id, string name,
+    CancellationToken cancel = default)
+{
+    await using var dbContext = await dbContextFactory.CreateDbContextAsync(cancel);
+    var entity = await dbContext.Members.FirstOrDefaultAsync(p => p.Id == id, cancel);
+    if (entity == null)
+    {
+        return Result.Success<Member?, Failure>(null);
+    }
+
+    entity.Name = name;
+    entity.ChangedAt = timeProvider.GetUtcNow();
+    entity.ChangedBy = contextGetter.Get()?.UserId;
+    await dbContext.SaveChangesAsync(cancel);
+    await InvalidatePagesAsync();
+
+    return Result.Success<Member?, Failure>(new Member
+    {
+        Id = entity.Id,
+        Name = entity.Name,
+        Age = entity.Age,
+        Email = entity.Email,
+        CreatedAt = entity.CreatedAt,
+        CreatedBy = entity.CreatedBy,
+        ChangedAt = entity.ChangedAt,
+        ChangedBy = entity.ChangedBy
+    });
+}
 ```
-
-範本沒有需求導向的實例。範本的會員程式有部分寫法尚未符合指南，衝突時以指南與[審查標準](../../../CODING_STANDARDS.md)為準。

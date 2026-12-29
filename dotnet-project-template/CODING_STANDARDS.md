@@ -15,7 +15,7 @@
 - **A3** Repository 不做輸入驗證或業務規則判斷，交易內必須一起判斷的條件除外。理由：規則散在兩層會各改各的。
 - **A4** 工具自動產生的檔案不手動修改。理由：重新產生時會被覆蓋。
 
-細節：[分層架構](../.claude/development-rules.md#分層架構)
+細節：[分層與 Controller](./.claude/skills/api-development/SKILL.md#controller)、[Handler](./.claude/skills/handler/SKILL.md)
 
 ## 錯誤處理（E）
 
@@ -27,7 +27,7 @@
 - **E6** 錯誤回應帶追蹤識別碼（標頭或本文皆可）。理由：用來對回伺服器日誌。
 - **E7** 新增的錯誤碼同時定義 HTTP 狀態碼對應。理由：漏掉會落到預設值（通常是 500）。
 
-細節：[錯誤處理](../.claude/skills/error-handling/SKILL.md#捕捉例外的規則)
+細節：[錯誤處理](./.claude/skills/error-handling/SKILL.md#捕捉例外的規則)
 
 ## 資料存取與交易（T）
 
@@ -37,7 +37,7 @@
 - **T4** 交易範圍內不呼叫外部服務。理由：無法回滾，且拉長鎖定時間。
 - **T5** 先查再寫的唯一性檢查，必須另有資料庫唯一索引，並處理唯一鍵衝突。理由：併發請求會同時通過查詢。
 
-細節：[DbContextFactory](../.claude/skills/ef-core/SKILL.md#1-dbcontextfactory-模式)、[交易](../.claude/skills/ef-core/SKILL.md#4-交易管理)
+細節：[DbContextFactory](./.claude/skills/ef-core/SKILL.md#dbcontextfactory)、[交易](./.claude/skills/ef-core/SKILL.md#交易)
 
 ## 查詢（Q）
 
@@ -48,7 +48,7 @@
 - **Q5** SQL 使用參數，不拼接字串；`FromSql`／`FromSqlInterpolated` 的內插會轉成參數，不算拼接。資料表與欄位名無法參數化，用白名單。理由：SQL Injection。
 - **Q6** 只在特定資料庫成立的語法或提示，在註解標明適用的資料庫；專案已固定使用單一資料庫時不適用。理由：換資料庫時會失效。
 
-細節：[查詢最佳化](../.claude/skills/ef-core/references/query-optimization.md)
+細節：[查詢最佳化](./.claude/skills/ef-core/references/query-optimization.md)
 
 ## 非同步（S）
 
@@ -57,7 +57,7 @@
 - **S3** 非同步方法接收 `CancellationToken`，並傳給每個支援它的下游呼叫。簽章由框架固定者（中介軟體用 `HttpContext.RequestAborted`、測試步驟）除外；必須做完的補償或清理可用 `CancellationToken.None`。理由：請求取消後停止耗用資源。
 - **S4** 每個 `Task` 都要 `await`、回傳給呼叫端，或交給 `Task.WhenAll` 後 await；不可丟著不管。理由：否則例外遺失、完成時間不可知。
 
-細節：[非同步優化](../.claude/decision-framework.md#非同步優化)
+細節：[非同步](./.claude/skills/handler/SKILL.md#非同步)
 
 ## Repository 劃分（R）
 
@@ -65,7 +65,7 @@
 - **R2** Repository 的公開方法不回傳 `IQueryable`，也不接收任意查詢條件（`Expression`）。理由：查詢邏輯會散到呼叫端。
 - **R3** 跨主表的多表寫入，方法放在以業務操作命名的 Repository，不拆到各資料表的 Repository；只隨主表存在的明細表由主表的 Repository 處理。理由：同 T2。
 
-細節：[Repository 劃分](../.claude/skills/repository-design/SKILL.md#決策檢查清單)
+細節：[Repository 劃分](./.claude/skills/repository-design/SKILL.md#決策檢查清單)
 
 ## Migration（M）
 
@@ -75,7 +75,7 @@
 - **M4** 欄位改名、改型別、刪除，分成「先加新、搬資料、後移除舊」多次部署；停機部署或尚未上線時不適用，需在變更說明註明。理由：新舊版程式會同時存在。
 - **M5** 應用程式啟動時不自動對正式環境套用 Migration。理由：結構變更需要先審查與備份。
 
-細節：[Migration 策略](../.claude/skills/ef-core/references/migration-strategy.md)
+細節：[Migration 策略](./.claude/skills/ef-core/references/migration-strategy.md)
 
 ## 日誌與敏感資料（L）
 
@@ -86,7 +86,7 @@
 - **L5** 機密不寫進版控內的程式或設定檔；只能連到本機開發環境或測試容器的預設密碼除外。理由：進了歷史就收不回。
 - **L6** 用戶端中斷請求（`RequestAborted` 已取消）不記 Error。理由：不是系統錯誤。
 
-細節：[日誌規則](../.claude/skills/middleware/references/middleware-architecture.md#日誌規則)
+細節：[日誌規則](./.claude/skills/middleware/SKILL.md#日誌規則)
 
 ## 測試（V）
 
@@ -96,4 +96,4 @@
 - **V4** 不直接實例化 Controller 做測試。理由：繞過路由、驗證與中介軟體。
 - **V5** 每個測試自行準備資料，不依賴執行順序。理由：單獨重跑要得到相同結果。
 
-細節：[測試替身規則](../.claude/skills/bdd-testing/SKILL.md#測試替身規則)
+細節：[測試替身規則](./.claude/skills/bdd-testing/SKILL.md#測試替身規則)
