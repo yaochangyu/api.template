@@ -98,6 +98,7 @@ public class 健康檢查Step : Steps
     public async Task When於秒內完成GET請求至(int maxSeconds, string url)
     {
         var client = this.ScenarioContext.GetHttpClient();
+        this.ScenarioContext.ClearLastResponse();
         var stopwatch = Stopwatch.StartNew();
         var httpResponse = await client.GetAsync(url);
         stopwatch.Stop();

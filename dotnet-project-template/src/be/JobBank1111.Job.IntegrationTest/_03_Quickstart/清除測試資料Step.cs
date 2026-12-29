@@ -111,10 +111,13 @@ public class 清除測試資料Step : Steps
     {
 #if USE_POSTGRES
         var broken = await CountAsync("SELECT count(*)::int AS \"Value\" FROM pg_constraint WHERE contype = 'f' AND NOT convalidated");
+        // convalidated 看不出觸發程序被停用
+        broken += await CountAsync("SELECT count(*)::int AS \"Value\" FROM pg_trigger WHERE tgisinternal AND tgenabled = 'D'");
 #else
         var broken = await CountAsync("SELECT COUNT(*) AS Value FROM sys.foreign_keys WHERE is_disabled = 1 OR is_not_trusted = 1");
 #endif
         broken.Should().Be(0);
+        await AssertChildForeignKeyExistsAsync();
     }
 
     [Then(@"預期所有外鍵為啟用")]
@@ -127,17 +130,28 @@ public class 清除測試資料Step : Steps
         var disabled = await CountAsync("SELECT COUNT(*) AS Value FROM sys.foreign_keys WHERE is_disabled = 1");
 #endif
         disabled.Should().Be(0);
+        await AssertChildForeignKeyExistsAsync();
     }
 
     [Then(@"預期資料表的結構設定維持不變")]
     public async Task Then預期資料表的結構設定維持不變()
     {
-#if USE_POSTGRES
-        await Task.CompletedTask;
-#else
+#if !USE_POSTGRES
         var temporal = await CountAsync("SELECT COUNT(*) AS Value FROM sys.tables WHERE temporal_type = 2");
         temporal.Should().Be(2);
 #endif
+        await AssertChildForeignKeyExistsAsync();
+    }
+
+    // 只數壞掉的外鍵時，外鍵整個不見也會通過
+    private async Task AssertChildForeignKeyExistsAsync()
+    {
+#if USE_POSTGRES
+        var foreignKeys = await CountAsync("SELECT count(*)::int AS \"Value\" FROM pg_constraint WHERE contype = 'f' AND conrelid = to_regclass('public.\"MemberClearChild\"')");
+#else
+        var foreignKeys = await CountAsync("SELECT COUNT(*) AS Value FROM sys.foreign_keys WHERE parent_object_id = OBJECT_ID('MemberClearChild')");
+#endif
+        foreignKeys.Should().Be(1, "子資料表的外鍵應仍存在");
     }
 
     [AfterScenario("clear-failure")]

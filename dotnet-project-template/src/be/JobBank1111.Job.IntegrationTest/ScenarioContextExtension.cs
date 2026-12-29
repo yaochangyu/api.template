@@ -130,6 +130,18 @@ public static class ScenarioContextExtension
         return data;
     }
 
+    /// <summary>
+    /// 送出新請求前清掉上一次的回應，避免斷言讀到舊值
+    /// </summary>
+    public static void ClearLastResponse(this ScenarioContext context)
+    {
+        context.Remove(typeof(HttpResponseMessage).FullName!);
+        context.Remove(typeof(JsonNode).FullName!);
+        context.Remove("HttpResponseBody");
+        context.Remove("HttpStatusCode");
+        context.Remove("NextPageToken");
+    }
+
     public static void SetHttpResponse(this ScenarioContext context, HttpResponseMessage response) =>
         context.Set(response);
 

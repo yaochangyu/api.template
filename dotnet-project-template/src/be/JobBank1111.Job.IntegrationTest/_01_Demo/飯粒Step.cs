@@ -17,6 +17,7 @@ public class 飯粒Step : Steps
     [When(@"模擬呼叫 API，得到以下內容")]
     public void When模擬呼叫api得到以下內容(string json)
     {
+        this.ScenarioContext.ClearLastResponse();
         this.ScenarioContext.SetHttpResponseBody(json);
     }
 }

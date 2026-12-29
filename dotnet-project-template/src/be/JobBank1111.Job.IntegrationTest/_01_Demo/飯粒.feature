@@ -24,7 +24,7 @@
         When 調用端發送 "POST" 請求至 "api/v2/members"
         Then 預期得到 HttpStatusCode 為 "204"
         Then 預期資料庫已存在 Member 資料為
-            | Email    | Name | Age | CreatedAt                 | CreatedAt                 |
+            | Email    | Name | Age | CreatedAt                 | ChangedAt                 |
             | yao@9527 | yao  | 18  | 2000-01-01T00:00:00+00:00 | 2000-01-01T00:00:00+00:00 |
 
     Scenario: 查詢所有會員 offset
@@ -40,8 +40,8 @@
         When 調用端發送 "GET" 請求至 "api/v2/members:offset"
         Then 預期得到 HttpStatusCode 為 "200"
         Then 預期得到 Header 為
-            | page-size | page-index | row-total |
-            | 2         | 0          | 3         |
+            | x-trace-id |
+            | TW         |
         Then 預期回傳內容為
         """
         {

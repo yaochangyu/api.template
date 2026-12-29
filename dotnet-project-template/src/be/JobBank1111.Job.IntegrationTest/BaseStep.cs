@@ -214,6 +214,7 @@ public class BaseStep : Steps
         var finalUrl = this.AppendQuery(baseUrl, url);
         var headers = this.ScenarioContext.GetOrNewHeaders();
         var body = this.ScenarioContext.GetHttpRequestBody();
+        this.ScenarioContext.ClearLastResponse();
 
         // TestHost.ClientHandler 複製 HttpRequestMessage.Headers 時會丟棄空字串標頭，且無法送出非 ASCII 標頭；
         // 含空字串或非 ASCII 標頭的請求改以 TestServer.SendAsync 直接寫入 HttpContext.Request.Headers，以貼近真實 Kestrel 行為
@@ -331,6 +332,12 @@ public class BaseStep : Steps
     private static void ContentShouldBe(JsonNode srcJsonNode, string selectPath, string operationType, string expected)
     {
         var destJsonNode = JsonPath.Parse(selectPath);
+        // 其他型別找不到路徑時取到 null，比對自然失敗；字串與 Json 的預期值可以是空白，必須另外要求路徑存在
+        if (operationType is StringEquals or JsonEquals)
+        {
+            destJsonNode.Evaluate(srcJsonNode).Matches.Should().NotBeEmpty($"回應應有路徑 {selectPath}");
+        }
+
         switch (operationType)
         {
             case StringEquals:
@@ -338,7 +345,7 @@ public class BaseStep : Steps
                 var actual = destJsonNode.Evaluate(srcJsonNode).Matches.FirstOrDefault()?.Value?.GetValue<string>();
                 var errorReason =
                     $"{nameof(operationType)}: [{operationType}], {nameof(selectPath)}: [{selectPath}], {nameof(expected)}: [{expected}], {nameof(actual)}: [{actual}]";
-                (actual ?? string.Empty).Should().Be(expected, errorReason);
+                actual.Should().Be(expected, errorReason);
                 break;
             }
             case NumberEquals:
@@ -378,6 +385,8 @@ public class BaseStep : Steps
                 actual.DeepEquals(expect).Should().BeTrue(errorReason);
                 break;
             }
+            default:
+                throw new ArgumentOutOfRangeException(nameof(operationType), operationType, "未知的操作類型");
         }
     }
 
@@ -398,6 +407,13 @@ public class BaseStep : Steps
     {
         var srcJsonNode = this.ScenarioContext.GetJsonNode();
         ContentShouldBe(srcJsonNode, selectPath, operationType, expected);
+    }
+
+    [Then(@"預期回傳內容沒有 nextPageToken")]
+    public void Then預期回傳內容沒有nextPageToken()
+    {
+        this.ScenarioContext.GetJsonNode().AsObject().ContainsKey("nextPageToken")
+            .Should().BeFalse(this.ScenarioContext.GetHttpResponseBody());
     }
 
     [Then(@"預期回傳內容為")]
@@ -496,6 +512,7 @@ public class BaseStep : Steps
             ?? throw new InvalidOperationException("HttpResponse 尚未設定");
         table.Rows.Should().ContainSingle("一次回應只比對一列 Header");
         var row = table.Rows.Single();
+        table.Header.Should().OnlyHaveUniqueItems("同名欄位只會比到第一欄");
         foreach (var name in table.Header)
         {
             var found = response.Headers.TryGetValues(name, out var values)

@@ -249,7 +249,7 @@ Feature: 會員查詢與新增
         When 調用端發送 "GET" 請求至 "api/<Ver>/members:cursor"
         Then 預期得到 HttpStatusCode 為 "200"
         Then 預期回傳的會員 Id 依序為 "3"
-        Then 預期回傳內容中路徑 "$.nextPageToken" 的"字串等於" ""
+        Then 預期回傳內容沒有 nextPageToken
 
         Examples:
             | Ver |

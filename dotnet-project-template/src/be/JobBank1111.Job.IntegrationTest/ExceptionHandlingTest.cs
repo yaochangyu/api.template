@@ -31,7 +31,8 @@ public class ExceptionHandlingTest
         message.Should().NotContain("敏感內部錯誤", "非 Development 環境不得回傳例外原文");
         message.Should().NotContain("Password", "非 Development 環境不得洩漏連線字串等內部細節");
 
-        json["traceId"]?.GetValue<string>().Should().NotBeNullOrWhiteSpace("TraceId 須保留供關聯 server log");
-        json["code"]?.GetValue<string>().Should().Be("Unknown");
+        // 外層括號不可省：少了它，欄位不存在時 ?. 會連斷言一起略過
+        (json["traceId"]?.GetValue<string>()).Should().NotBeNullOrWhiteSpace("TraceId 須保留供關聯 server log");
+        (json["code"]?.GetValue<string>()).Should().Be("Unknown");
     }
 }

@@ -87,6 +87,7 @@ public class 日誌與敏感資料Step : Steps
     {
         var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
         sink.Clear();
+        this.ScenarioContext.ClearLastResponse();
 
         using var cts = new CancellationTokenSource();
         var rawFactory = this.ScenarioContext.TrackDisposable(
@@ -113,6 +114,7 @@ public class 日誌與敏感資料Step : Steps
     {
         var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
         sink.Clear();
+        this.ScenarioContext.ClearLastResponse();
 
         var rawFactory = this.ScenarioContext.TrackDisposable(
             new TestServer(this.ScenarioContext.GetUtcNow()!.Value, this.ScenarioContext.GetUserId()!));

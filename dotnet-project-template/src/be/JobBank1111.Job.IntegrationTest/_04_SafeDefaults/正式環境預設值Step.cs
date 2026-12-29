@@ -192,7 +192,7 @@ public class 正式環境預設值Step : Steps
         var response = this.ScenarioContext.GetHttpResponse()
             ?? throw new InvalidOperationException("HttpResponse 尚未設定");
         response.Headers.TryGetValues(headerName, out var values).Should().BeTrue($"回應標頭缺少 {headerName}");
-        values.Should().Contain(expectedValue);
+        values.Should().Equal(expectedValue);
     }
 
     [Then(@"正式環境錯誤回應應保留非空 TraceId")]
@@ -230,8 +230,10 @@ public class 正式環境預設值Step : Steps
         var events = await this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey).WaitForRequestLogAsync();
         events.Any(e =>
             InMemoryLogSink.IsRequestLog(e)
-            && InMemoryLogSink.FormatEventText(e).Contains(traceId, StringComparison.Ordinal)
-            && InMemoryLogSink.FormatEventText(e).Contains(statusCode.ToString(), StringComparison.Ordinal))
+            && e.Properties.GetValueOrDefault("TraceId") is Serilog.Events.ScalarValue { Value: string actualTraceId }
+            && actualTraceId == traceId
+            && e.Properties.GetValueOrDefault("StatusCode") is Serilog.Events.ScalarValue { Value: int actualStatusCode }
+            && actualStatusCode == statusCode)
             .Should().BeTrue($"應收到 TraceId={traceId} 且狀態碼 {statusCode} 的 Serilog 請求日誌");
     }
 
@@ -260,6 +262,10 @@ public class 正式環境預設值Step : Steps
         else if (kind == "非ASCII")
         {
             actual.Should().NotBe("中文trace");
+        }
+        else
+        {
+            throw new ArgumentOutOfRangeException(nameof(kind), kind, "未知的不合法種類");
         }
     }
 
