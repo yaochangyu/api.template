@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tempfile
 
-from check_skill import frontmatter_errors
+from check_skill import frontmatter_errors, load_errors
 
 # 新專案要帶的 skill；.claude 底下只允許這些（調整清單時改這裡）
 SKILLS = (
@@ -133,6 +133,7 @@ def main() -> int:
             errors.append(f"缺少 {path}")
         else:
             errors += [f"{path} {e}" for e in frontmatter_errors(out / path)]
+            errors += [f"{path}{e}" for e in load_errors(out / path, out)]
 
     allowed = tuple(f".claude/skills/{s}/" for s in SKILLS)
     for f in files:

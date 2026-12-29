@@ -31,6 +31,32 @@ DESTRUCTIVE = re.compile(
     r"|docker[ \t-]compose\b[^\n`;|&]*?[ \t]down\b[^\n`;|&]*?[ \t](?:-v|--volumes)(?![\w-])"
     r"|(?<![\w-])find[ \t][^\n`;|&]*?[ \t]-delete(?![\w-])"
 )
+# Claude Code 載入 SKILL.md 時會取代、執行或附加檔案的寫法（2.1.358 實測；程式區塊內一樣生效）
+LOAD_SYNTAX = re.compile(
+    r"\$(?:\d|ARGUMENTS)"  # 換成 skill 參數；前面加 \ 會吃掉反斜線
+    r"|\$\{CLAUDE_\w*"  # 換成目錄、session 等
+    r"|(?<!\S)!`|```!"  # 執行指令，內容換成輸出
+    r"""|(?<!\S)@(?:"[^"\n]*[./]|[\w.~-]*/[\w.~/-]*|[\w~-]*\.\w+)"""  # 附加該檔案
+)
+
+
+def load_errors(skill_md: pathlib.Path, root: pathlib.Path | None = None) -> list[str]:
+    """root: 給了就連沒有斜線、副檔名但實際存在的 @檔案 也擋。"""
+    text = read_text(skill_md)
+    if text is None:
+        return []
+    errors = []
+    for no, line in enumerate(text.splitlines(), 1):
+        found = [m[0] for m in LOAD_SYNTAX.finditer(line)]
+        if root:
+            found += [f"@{n}" for n in re.findall(r"(?<!\S)@([\w~-]+)(?![\w./~-])", line) if (root / n).is_file()]
+        errors += [f":{no} 載入時會被 Claude Code 取代或執行 '{m}'" for m in found]
+    front = re.match(r"---\r?\n(.*?)\r?\n---", text, re.S)
+    if front and re.search(r"^arguments[ \t]*:", front[1], re.M):
+        errors.append(" 載入時 $名稱 會被參數取代，不可宣告 arguments")
+    return errors
+
+
 QUOTED = re.compile(r"""("(?:[^"\\]|\\.)*"|'(?:[^']|'')*')(?:[ \t]+#.*)?""")
 
 
@@ -98,6 +124,7 @@ def main() -> int:
         print(f"[FAIL] 缺少 {skill}/SKILL.md", file=sys.stderr)
         return 1
     errors = [f"SKILL.md {e}" for e in frontmatter_errors(skill / "SKILL.md")]
+    errors += [f"SKILL.md{e}" for e in load_errors(skill / "SKILL.md")]
     unreadable_md = False
     for path in sorted(p for p in skill.rglob("*") if p.is_file()):
         rel = path.relative_to(skill).as_posix()
