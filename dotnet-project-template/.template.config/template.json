@@ -1,0 +1,408 @@
+{
+  "$schema": "http://json.schemastore.org/template",
+  "author": "yaochangyu",
+  "classifications": [
+    "Web",
+    "WebAPI",
+    "CleanArchitecture"
+  ],
+  "identity": "JobBank1111.Api.Template",
+  "name": "JobBank1111 WebAPI Template",
+  "shortName": "api-template",
+  "sourceName": "JobBank1111",
+  "preferNameDirectory": true,
+  "tags": {
+    "language": "C#",
+    "type": "project"
+  },
+  "forms": {
+    "toSnakeChars": {
+      "identifier": "replace",
+      "pattern": "[^A-Za-z0-9]+",
+      "replacement": "_"
+    },
+    "trimUnderscore": {
+      "identifier": "replace",
+      "pattern": "^_+|_+$",
+      "replacement": ""
+    },
+    "prefixDigitDb": {
+      "identifier": "replace",
+      "pattern": "^([0-9])",
+      "replacement": "db_$1"
+    },
+    "toLowerSnake": {
+      "identifier": "chain",
+      "steps": [
+        "toSnakeChars",
+        "trimUnderscore",
+        "lowerCase",
+        "prefixDigitDb"
+      ]
+    },
+    "toUpperSnake": {
+      "identifier": "chain",
+      "steps": [
+        "toSnakeChars",
+        "trimUnderscore",
+        "upperCase"
+      ]
+    },
+    "toKebabChars": {
+      "identifier": "replace",
+      "pattern": "[^A-Za-z0-9]+",
+      "replacement": "-"
+    },
+    "trimHyphen": {
+      "identifier": "replace",
+      "pattern": "^-+|-+$",
+      "replacement": ""
+    },
+    "prefixDigitApp": {
+      "identifier": "replace",
+      "pattern": "^([0-9])",
+      "replacement": "app-$1"
+    },
+    "toLowerKebab": {
+      "identifier": "chain",
+      "steps": [
+        "toKebabChars",
+        "trimHyphen",
+        "lowerCase",
+        "prefixDigitApp"
+      ]
+    },
+    "srcBePathForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "src/be/$1"
+    },
+    "slnFileForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.Management.sln"
+    },
+    "webApiCsprojForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.WebAPI.csproj"
+    },
+    "dbCsprojForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.DB.csproj"
+    },
+    "unitCsprojForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.Test.csproj"
+    },
+    "intCsprojForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.IntegrationTest.csproj"
+    },
+    "infraCsprojForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Infrastructure.csproj"
+    },
+    "testingCommonCsprojForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Testing.Common.csproj"
+    },
+    "contractCsprojForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.Contract.csproj"
+    },
+    "infraDirBackslashForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Infrastructure\\"
+    },
+    "testingCommonDirBackslashForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Testing.Common\\"
+    },
+    "webApiDirBackslashForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.WebAPI\\"
+    },
+    "dbDirBackslashForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.DB\\"
+    },
+    "contractDirBackslashForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.Contract\\"
+    },
+    "unitDirBackslashForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.Test\\"
+    },
+    "intDirBackslashForm": {
+      "identifier": "replace",
+      "pattern": "^(.*)$",
+      "replacement": "$1.Job.IntegrationTest\\"
+    }
+  },
+  "symbols": {
+    "database": {
+      "type": "parameter",
+      "datatype": "choice",
+      "choices": [
+        {
+          "choice": "sqlserver",
+          "description": "Use SQL Server (EF Core SqlServer + Testcontainers.MsSql)"
+        },
+        {
+          "choice": "postgres",
+          "description": "Use PostgreSQL (Npgsql + Testcontainers.PostgreSql)"
+        }
+      ],
+      "defaultValue": "sqlserver",
+      "description": "Select the database provider."
+    },
+    "redis": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "true",
+      "description": "Include Redis distributed cache, health check, and compose service."
+    },
+    "USE_POSTGRES": {
+      "type": "computed",
+      "value": "(database == \"postgres\")"
+    },
+    "USE_REDIS": {
+      "type": "computed",
+      "value": "(redis == true)"
+    },
+    "dbName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "toLowerSnake",
+      "replaces": "jobbank1111_db"
+    },
+    "composeName": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "toLowerKebab",
+      "replaces": "jobbank1111"
+    },
+    "envPrefix": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "toUpperSnake",
+      "replaces": "JOB1111"
+    },
+    "srcBePath": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "srcBePathForm",
+      "replaces": "src/be/JobBank1111"
+    },
+    "slnFile": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "slnFileForm",
+      "replaces": "JobBank1111.Job.Management.sln"
+    },
+    "webApiCsproj": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "webApiCsprojForm",
+      "replaces": "JobBank1111.Job.WebAPI.csproj"
+    },
+    "dbCsproj": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "dbCsprojForm",
+      "replaces": "JobBank1111.Job.DB.csproj"
+    },
+    "unitCsproj": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "unitCsprojForm",
+      "replaces": "JobBank1111.Job.Test.csproj"
+    },
+    "intCsproj": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "intCsprojForm",
+      "replaces": "JobBank1111.Job.IntegrationTest.csproj"
+    },
+    "infraCsproj": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "infraCsprojForm",
+      "replaces": "JobBank1111.Infrastructure.csproj"
+    },
+    "testingCommonCsproj": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "testingCommonCsprojForm",
+      "replaces": "JobBank1111.Testing.Common.csproj"
+    },
+    "contractCsproj": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "contractCsprojForm",
+      "replaces": "JobBank1111.Job.Contract.csproj"
+    },
+    "infraDirBackslash": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "infraDirBackslashForm",
+      "replaces": "JobBank1111.Infrastructure\\"
+    },
+    "testingCommonDirBackslash": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "testingCommonDirBackslashForm",
+      "replaces": "JobBank1111.Testing.Common\\"
+    },
+    "webApiDirBackslash": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "webApiDirBackslashForm",
+      "replaces": "JobBank1111.Job.WebAPI\\"
+    },
+    "dbDirBackslash": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "dbDirBackslashForm",
+      "replaces": "JobBank1111.Job.DB\\"
+    },
+    "contractDirBackslash": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "contractDirBackslashForm",
+      "replaces": "JobBank1111.Job.Contract\\"
+    },
+    "unitDirBackslash": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "unitDirBackslashForm",
+      "replaces": "JobBank1111.Job.Test\\"
+    },
+    "intDirBackslash": {
+      "type": "derived",
+      "valueSource": "name",
+      "valueTransform": "intDirBackslashForm",
+      "replaces": "JobBank1111.Job.IntegrationTest\\"
+    },
+    "stripConditionPostgres": {
+      "type": "generated",
+      "generator": "constant",
+      "parameters": {
+        "value": ""
+      },
+      "replaces": " Condition=\"'$(TemplateDb)' == 'postgres'\""
+    },
+    "stripConditionNotPostgres": {
+      "type": "generated",
+      "generator": "constant",
+      "parameters": {
+        "value": ""
+      },
+      "replaces": " Condition=\"'$(TemplateDb)' != 'postgres'\""
+    },
+    "stripConditionRedis": {
+      "type": "generated",
+      "generator": "constant",
+      "parameters": {
+        "value": ""
+      },
+      "replaces": " Condition=\"'$(TemplateRedis)' != 'false'\""
+    }
+  },
+  "SpecialCustomOperations": {
+    "**/*.env.example": {
+      "operations": [
+        {
+          "type": "conditional",
+          "configuration": {
+            "actionableIf": [ "#if" ],
+            "actionableElse": [ "#else" ],
+            "actionableElseif": [ "#elseif" ],
+            "endif": [ "#endif" ],
+            "trim": true,
+            "wholeLine": true,
+            "evaluator": "C++"
+          }
+        }
+      ]
+    },
+    "**/*.feature": {
+      "operations": [
+        {
+          "type": "conditional",
+          "configuration": {
+            "actionableIf": [ "#if" ],
+            "actionableElse": [ "#else" ],
+            "actionableElseif": [ "#elseif" ],
+            "endif": [ "#endif" ],
+            "trim": true,
+            "wholeLine": true,
+            "evaluator": "C++"
+          }
+        }
+      ]
+    }
+  },
+  "sources": [
+    {
+      "modifiers": [
+        {
+          "exclude": [
+            ".template.config/**",
+            ".git/**",
+            ".scratch/**",
+            "**/bin/**",
+            "**/obj/**",
+            "**/TestResults/**",
+            "env/local.env",
+            "*.user",
+            "*.suo"
+          ]
+        },
+        {
+          "condition": "(!USE_POSTGRES)",
+          "exclude": [
+            "src/be/JobBank1111.Job.DB/Migrations/Postgres/**",
+            "src/be/JobBank1111.Testing.Common/NpgsqlGenerateScript.cs"
+          ]
+        },
+        {
+          "condition": "(USE_POSTGRES)",
+          "exclude": [
+            "src/be/JobBank1111.Job.DB/Migrations/SqlServer/**",
+            "src/be/JobBank1111.Testing.Common/SqlServerGenerateScript.cs"
+          ]
+        },
+        {
+          "condition": "(!USE_REDIS)",
+          "exclude": [
+            "src/be/JobBank1111.Infrastructure/Caching/RedisCacheProvider.cs",
+            "src/be/JobBank1111.Job.IntegrationTest/CacheProviderRedisTest.cs",
+            "src/be/JobBank1111.Job.IntegrationTest/**/*.Redis.feature",
+            "src/be/JobBank1111.Job.IntegrationTest/**/*.Redis.feature.cs"
+          ]
+        },
+        {
+          "condition": "(USE_REDIS)",
+          "exclude": [
+            "src/be/JobBank1111.Job.IntegrationTest/NoRedisStartupAndPagingTest.cs"
+          ]
+        }
+      ]
+    }
+  ]
+}

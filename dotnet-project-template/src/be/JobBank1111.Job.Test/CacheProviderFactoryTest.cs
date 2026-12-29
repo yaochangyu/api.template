@@ -26,7 +26,9 @@ public class CacheProviderFactoryTest
         return serviceProvider.GetRequiredService<ICacheProviderFactory>();
     }
 
+#if USE_REDIS
     // Redis 案例已遷至 JobBank1111.Job.IntegrationTest/CacheProviderRedisTest.cs（Testcontainers，D7）
+#endif
     // 單元測試專案維持無環境依賴
 
     [Fact]

@@ -7,4 +7,36 @@
     <DefineConstants Condition="'$(TemplateRedis)' != 'false'">$(DefineConstants);USE_REDIS</DefineConstants>
   </PropertyGroup>
   <!--#endif-->
+
+  <PropertyGroup>
+    <_TemplateProjectPrefix>$([System.Text.RegularExpressions.Regex]::Replace('$(MSBuildProjectName)', '\.(Job\.(WebAPI|DB|Contract|Test|IntegrationTest)|Infrastructure|Testing\.Common)$', ''))</_TemplateProjectPrefix>
+  </PropertyGroup>
+
+  <Target Name="ValidateTemplateProjectName" BeforeTargets="PrepareForBuild;CoreCompile;Restore" Condition="'$(_TemplateProjectPrefix)' != 'JobBank1111' and '$(MSBuildProjectName)' != '$(_TemplateProjectPrefix)'">
+    <PropertyGroup>
+      <_HasSpace>$([System.String]::Copy('$(_TemplateProjectPrefix)').Contains(' '))</_HasSpace>
+      <_ValidChars>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TemplateProjectPrefix)', '^[A-Za-z0-9.-]+$'))</_ValidChars>
+      <_HasLetter>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TemplateProjectPrefix)', '[A-Za-z]'))</_HasLetter>
+      <_LengthOk Condition="'$(_TemplateProjectPrefix.Length)' &lt;= 45">true</_LengthOk>
+      <_FirstSegment>$([System.String]::Copy('$(_TemplateProjectPrefix)').Split('.')[0])</_FirstSegment>
+      <_HasCSharpKeyword>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_TemplateProjectPrefix)', '(?:^|\.)(?:abstract|as|base|bool|break|byte|case|catch|char|checked|class|const|continue|decimal|default|delegate|do|double|else|enum|event|explicit|extern|false|finally|fixed|float|for|foreach|goto|if|implicit|in|int|interface|internal|is|lock|long|namespace|new|null|object|operator|out|override|params|private|protected|public|readonly|record|ref|return|sbyte|sealed|short|sizeof|stackalloc|static|string|struct|switch|this|throw|true|try|typeof|uint|ulong|unchecked|unsafe|ushort|using|virtual|void|volatile|while)(?:\.|$)'))</_HasCSharpKeyword>
+      <_ConflictsBclOrPkg>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_FirstSegment)', '^(?:System|Microsoft|Serilog|FluentValidation|Refit|Reqnroll|Xunit|Testcontainers|Flurl|Json|CSharpFunctionalExtensions|DotNet|StackExchange|Member)$'))</_ConflictsBclOrPkg>
+      <!--#if (USE_POSTGRES)-->
+      <_ConflictsDbPkg>$([System.Text.RegularExpressions.Regex]::IsMatch('$(_FirstSegment)', '^Npgsql$'))</_ConflictsDbPkg>
+      <!--#else-->
+      <_ConflictsDbPkg>False</_ConflictsDbPkg>
+      <!--#endif-->
+    </PropertyGroup>
+
+    <Error Condition="'$(_HasSpace)' == 'True'"
+           Text="專案名稱 '$(_TemplateProjectPrefix)' 不合法：不可包含空白字元。合法範例：Acme.Shop、my-app、Acme.Shop-Api、123App。" />
+    <Error Condition="'$(_ValidChars)' != 'True' or '$(_HasLetter)' != 'True'"
+           Text="專案名稱 '$(_TemplateProjectPrefix)' 不合法：只允許英文字母、數字、點號 (.) 與連字號 (-)，且至少包含一個英文字母。合法範例：Acme.Shop、my-app、Acme.Shop-Api、123App。" />
+    <Error Condition="'$(_LengthOk)' != 'true'"
+           Text="專案名稱 '$(_TemplateProjectPrefix)' 不合法：長度不可超過 45 個字元（目前 $(_TemplateProjectPrefix.Length) 字元），以免衍生資料庫與容器名稱超過 63 byte 上限。合法範例：Acme.Shop、my-app、Acme.Shop-Api。" />
+    <Error Condition="'$(_HasCSharpKeyword)' == 'True'"
+           Text="專案名稱 '$(_TemplateProjectPrefix)' 不合法：不可包含 C# 保留字（如 class、namespace、default、record 等）。合法範例：Acme.Shop、my-app、Acme.Shop-Api。" />
+    <Error Condition="'$(_ConflictsBclOrPkg)' == 'True' or '$(_ConflictsDbPkg)' == 'True'"
+           Text="專案名稱 '$(_TemplateProjectPrefix)' 不合法：首段名稱 '$(_FirstSegment)' 會與 .NET BCL 或範本核心套件命名空間衝突。合法範例：Acme.Shop、my-app、Acme.Shop-Api。" />
+  </Target>
 </Project>

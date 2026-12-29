@@ -24,7 +24,7 @@ public class MemberDbContextFactoryTests
 #if USE_POSTGRES
             Environment.SetEnvironmentVariable(
                 "SYS_DATABASE_CONNECTION_STRING",
-                "Host=localhost;Port=5432;Database=member;Username=postgres;Password=postgres");
+                "Host=localhost;Port=5432;Database=jobbank1111_db;Username=postgres;Password=postgres");
 
             var factory = (IDesignTimeDbContextFactory<MemberDbContext>)Activator.CreateInstance(factoryType!)!;
             using var dbContext = factory.CreateDbContext([]);
@@ -34,7 +34,7 @@ public class MemberDbContextFactoryTests
 #else
             Environment.SetEnvironmentVariable(
                 "SYS_DATABASE_CONNECTION_STRING",
-                "Server=localhost,1433;Database=Member;User Id=SA;Password=pass@w0rd1~;TrustServerCertificate=True");
+                "Server=localhost,1433;Database=jobbank1111_db;User Id=SA;Password=pass@w0rd1~;TrustServerCertificate=True");
 
             var factory = (IDesignTimeDbContextFactory<MemberDbContext>)Activator.CreateInstance(factoryType!)!;
             using var dbContext = factory.CreateDbContext([]);
