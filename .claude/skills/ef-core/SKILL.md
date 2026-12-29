@@ -69,7 +69,7 @@ task ef-migration-add MIGRATION_NAME=AddMemberTable
 # 更新資料庫
 task ef-database-update
 
-# 反向工程（僅在串接既有資料庫時選用）
+# 反向工程（僅 SQL Server，串接既有資料庫時選用）
 task ef-codegen
 ```
 

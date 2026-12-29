@@ -68,7 +68,7 @@
 | **跨資料庫** | ⭐⭐⭐⭐⭐ | ⭐⭐⭐ |
 | **學習曲線** | ⭐⭐⭐⭐ | ⭐⭐ |
 
-**範本現況**：實體由反向工程產生（`task ef-codegen`，Database First）。新專案採用哪一種仍依[開發規則](../../../development-rules.md#2️⃣-資料庫相關操作)詢問。
+**範本現況**：實體由反向工程產生（`task ef-codegen`，僅 SQL Server，Database First）。新專案採用哪一種仍依[開發規則](../../../development-rules.md#2️⃣-資料庫相關操作)詢問。
 
 以下 SQL 與鎖定行為以 SQL Server 為例，其他資料庫需另行確認。
 

@@ -271,6 +271,12 @@ check_no_residue() {
             rg_scan -i -n "EntityFrameworkCore\.SqlServer|Microsoft\.Data\.SqlClient|Testcontainers\.MsSql|UseSqlServer|IsSqlServer|SqlException|SqlServerGenerateScript|mssql|sqlserver|sp_rename|sys\.indexes|DBCC CHECKIDENT|TrustServerCertificate|SQL\s*Server" "${out_dir}" | head -n 20 >&2
             return 1
         fi
+        # 反向工程產出的 PostgreSQL 實體編譯不過，不得提供指令與說明
+        if rg_scan -i -n "ef-codegen|反向工程|dbcontext scaffold" "${out_dir}" >/dev/null 2>&1; then
+            echo "[FAIL] postgres 組合不應包含 ef-codegen（反向工程）指令或說明" >&2
+            rg_scan -i -n "ef-codegen|反向工程|dbcontext scaffold" "${out_dir}" | head -n 20 >&2
+            return 1
+        fi
         if grep -qE '^\s*mssql:' "${out_dir}/docker-compose.yml" 2>/dev/null; then
             echo "[FAIL] postgres 組合 docker-compose.yml 不應包含 mssql 服務" >&2
             return 1

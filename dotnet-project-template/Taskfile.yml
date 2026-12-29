@@ -32,25 +32,19 @@ tasks:
       - docker compose --env-file env/local.env up -d redis-admin
 
 #endif
+#if (!USE_POSTGRES)
   ef-codegen:
     desc: Init development environment
     cmds:
       - task: ef-codegen-member
         
   ef-codegen-member:
-#if (USE_POSTGRES)
-    desc: EF Core 反向工程覆寫 Entities 與 MemberDbContext（接既有資料庫時使用）；timestamptz 會產生 DateTime，需自行改回 DateTimeOffset
-#else
     desc: EF Core 反向工程覆寫 Entities 與 MemberDbContext（接既有資料庫時使用）
-#endif
     dir: "src/be/JobBank1111.Job.DB"
     cmds:
-#if (USE_POSTGRES)
-      - dotnet tool run dotnet-ef dbcontext scaffold "$SYS_DATABASE_CONNECTION_STRING" Npgsql.EntityFrameworkCore.PostgreSQL -o Entities -c MemberDbContext --context-dir . -n JobBank1111.Job.DB -t Member --force --no-onconfiguring --use-database-names
-#else
       - dotnet tool run dotnet-ef dbcontext scaffold "$SYS_DATABASE_CONNECTION_STRING" Microsoft.EntityFrameworkCore.SqlServer -o Entities -c MemberDbContext --context-dir . -n JobBank1111.Job.DB -t Member --force --no-onconfiguring --use-database-names
-#endif
  
+#endif
   codegen-api:
     desc: codegen client and server
     cmds:
@@ -68,7 +62,7 @@ tasks:
   codegen-api-doc:
     desc: codegen api doc
       安裝 Redocly CLI
-      npm install -g @redocly/cli
+      npm install -g @redocly/cli@1
     dir: "./doc"
     cmds:
       - redocly build-docs ./openapi.yml --output ./openapi.html
@@ -77,7 +71,7 @@ tasks:
       #- redocly bundle ./doc/openapi.yml --output ./doc/openapi-bundled.yml
       #- redocly preview-docs ./doc/openapi-bundled.yml
   codegen-api-preview:
-    desc: codegen api doc
+    desc: codegen api doc preview (Redocly CLI 1.x)
     dir: "./doc"
     cmds:
       - redocly preview-docs ./openapi.yml
