@@ -48,7 +48,7 @@ dotnet new api-template -n Acme.Shop-Api --database postgres --redis false
 
 - `--database`：`sqlserver`（預設）或 `postgres`
 - `--redis`：`true`（預設）或 `false`
-- **專案名稱（`-n`）規則**：僅允許英文字母、數字、`.` 與 `-`，至少包含一個英文字母、長度 ≤ 45 字元、不可含空白或 C# 保留字（如 `class`、`namespace`），且首段不可與 BCL／核心套件衝突（如 `System`、`Microsoft`）。合法範例：`Acme.Shop`、`my-app`、`Acme.Shop-Api`、`123App`。
+- **專案名稱（`-n`）規則**：僅允許英文字母、數字、`.`、`-` 與 `_`，至少包含一個英文字母、開頭與結尾須為英文字母或數字、不可有連續的 `..`、長度 ≤ 45 字元、不可含空白或 C# 保留字（如 `class`、`namespace`），且首段不可與 BCL／核心套件衝突（如 `System`、`Microsoft`）。合法範例：`Acme.Shop`、`my-app`、`my_app`、`Acme.Shop-Api`、`123App`。
 
 ### 更新
 

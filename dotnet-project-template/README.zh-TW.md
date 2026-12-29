@@ -53,6 +53,8 @@
 
 <!--#if (USE_POSTGRES)-->
    > **PostgreSQL 18 資料保存**：`docker-compose.yml` 依官方 `postgres:18-alpine` 映像將資料掛載於 `pg_data:/var/lib/postgresql`，容器重建後資料仍會保留。
+   >
+   > **時間精度**：PostgreSQL 的 `timestamp with time zone` 只存到微秒（6 位小數），新增當下回傳的時間可能比資料庫內的值多一位；本專案不做截斷。
 
 <!--#else-->
    > **SQL Server 2022 提醒**：若沿用舊版 SQL Server 2019 的本機 volume，升級為 2022 後資料檔會自動升級且無法降回。
@@ -101,6 +103,30 @@
    dotnet test src/be/JobBank1111.Job.IntegrationTest/JobBank1111.Job.IntegrationTest.csproj
    ```
 
+## 資料庫 Migration
+
+修改實體後（例如在 `src/be/JobBank1111.Job.DB/Entities/Member.cs` 加上 `public string? Phone { get; set; }`），新增 Migration 並套用：
+
+```bash
+task ef-migration-add MIGRATION_NAME=AddMemberPhone
+task ef-database-update
+```
+
+未安裝 `task` 時（先執行過 `dotnet tool restore`，且 `env/local.env` 已存在）：
+
+<!-- migration:add:start -->
+```bash
+(cd src/be/JobBank1111.Job.DB && dotnet tool run dotnet-ef migrations add AddMemberPhone --context MemberDbContext)
+(cd src/be/JobBank1111.Job.DB && dotnet tool run dotnet-ef database update --context MemberDbContext)
+```
+<!-- migration:add:end -->
+
+<!--#if (!USE_REDIS)-->
+## 快取
+
+快取只存在單一執行個體的記憶體內。部署多個執行個體時，快取內容與分頁失效不會互相同步；擴充多台前請改用各執行個體共享的分散式快取。
+
+<!--#endif-->
 ## 安全性提醒
 
 本專案**預設沒有內建登入驗證**：假登入（`Signin`）僅於 `Development` 環境啟用。正式上線前，請於 `src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs` 將 `Signin` 替換為真實的驗證機制（例如 JWT Bearer 或 Cookie Authentication）。

@@ -53,6 +53,8 @@ A .NET 10 WebAPI service built with Clean Architecture, layered design, and the 
 
 <!--#if (USE_POSTGRES)-->
    > **PostgreSQL 18 Data Persistence**: `docker-compose.yml` mounts `pg_data:/var/lib/postgresql` per the official `postgres:18-alpine` image layout so data persists across container recreations.
+   >
+   > **Timestamp precision**: PostgreSQL `timestamp with time zone` stores microseconds (6 decimals), so a time returned right after insert may carry one more digit than the stored value. It is not truncated.
 
 <!--#else-->
    > **SQL Server 2022 Volume Note**: Upgrading an existing SQL Server 2019 volume to 2022 upgrades the database files in-place and cannot be downgraded.
@@ -101,6 +103,30 @@ A .NET 10 WebAPI service built with Clean Architecture, layered design, and the 
    dotnet test src/be/JobBank1111.Job.IntegrationTest/JobBank1111.Job.IntegrationTest.csproj
    ```
 
+## Database Migrations
+
+After changing an entity (for example adding `public string? Phone { get; set; }` to `src/be/JobBank1111.Job.DB/Entities/Member.cs`), add a migration and apply it:
+
+```bash
+task ef-migration-add MIGRATION_NAME=AddMemberPhone
+task ef-database-update
+```
+
+Without `task` (run `dotnet tool restore` first; `env/local.env` must exist):
+
+<!-- migration:add:start -->
+```bash
+(cd src/be/JobBank1111.Job.DB && dotnet tool run dotnet-ef migrations add AddMemberPhone --context MemberDbContext)
+(cd src/be/JobBank1111.Job.DB && dotnet tool run dotnet-ef database update --context MemberDbContext)
+```
+<!-- migration:add:end -->
+
+<!--#if (!USE_REDIS)-->
+## Caching
+
+The cache lives in the memory of a single instance. With several instances, cache entries and page invalidation are not synchronized between them; switch to a distributed cache shared by all instances before scaling out.
+
+<!--#endif-->
 ## Security Notice
 
-This template has **no built-in authentication** by default: mock sign-in (`Signin`) is only active in `Development`. Before deploying to production, replace `Signin` in `src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs` with your real authentication mechanism (e.g., JWT Bearer or Cookie Authentication).
+This project has **no built-in authentication** by default: mock sign-in (`Signin`) is only active in `Development`. Before deploying to production, replace `Signin` in `src/be/JobBank1111.Job.WebAPI/TraceContextMiddleware.cs` with your real authentication mechanism (e.g., JWT Bearer or Cookie Authentication).

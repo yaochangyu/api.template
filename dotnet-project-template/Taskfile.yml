@@ -32,7 +32,6 @@ tasks:
       - docker compose --env-file env/local.env up -d redis-admin
 
 #endif
-  
   ef-codegen:
     desc: Init development environment
     cmds:
@@ -65,7 +64,7 @@ tasks:
   codegen-api-doc:
     desc: codegen api doc
       安裝 Redocly CLI
-      npm install -g @redocly/openapi-cli
+      npm install -g @redocly/cli
     dir: "./doc"
     cmds:
       - redocly build-docs ./openapi.yml --output ./openapi.html

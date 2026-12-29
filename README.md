@@ -48,7 +48,7 @@ dotnet new api-template -n Acme.Shop-Api --database postgres --redis false
 
 - `--database`: `sqlserver` (default) or `postgres`
 - `--redis`: `true` (default) or `false`
-- **Project name (`-n`) rules**: ASCII letters, digits, `.`, and `-` only, at least one letter, max 45 characters, no spaces, no C# keywords (e.g., `class`, `namespace`), and first segment must not conflict with BCL/core packages (e.g., `System`, `Microsoft`). Valid examples: `Acme.Shop`, `my-app`, `Acme.Shop-Api`, `123App`.
+- **Project name (`-n`) rules**: ASCII letters, digits, `.`, `-`, and `_` only, at least one letter, starting and ending with a letter or digit, no consecutive `..`, max 45 characters, no spaces, no C# keywords (e.g., `class`, `namespace`), and first segment must not conflict with BCL/core packages (e.g., `System`, `Microsoft`). Valid examples: `Acme.Shop`, `my-app`, `my_app`, `Acme.Shop-Api`, `123App`.
 
 ### Update
 
