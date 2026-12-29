@@ -99,6 +99,42 @@ public class MemberDbContextFactoryTests
     }
 
     [Fact]
+    public void CreateDbContext_WhenKeyIsRepeatedInLocalEnv_UsesLastValue()
+    {
+        var originalEnvVar = Environment.GetEnvironmentVariable("SYS_DATABASE_CONNECTION_STRING");
+        var originalCwd = Directory.GetCurrentDirectory();
+        var tempDir = Path.Combine(Path.GetTempPath(), $"factory-repeat-{Guid.NewGuid():N}");
+
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempDir, "env"));
+#if USE_POSTGRES
+            const string format = "SYS_DATABASE_CONNECTION_STRING=Host=localhost;Database={0};Username=postgres;Password=postgres";
+#else
+            const string format = "SYS_DATABASE_CONNECTION_STRING=Server=localhost;Database={0};User Id=SA;Password=pass@w0rd1~";
+#endif
+            File.WriteAllLines(
+                Path.Combine(tempDir, "env", "local.env"),
+                [string.Format(format, "first_value"), string.Format(format, "last_value")]);
+            Directory.SetCurrentDirectory(tempDir);
+            Environment.SetEnvironmentVariable("SYS_DATABASE_CONNECTION_STRING", null);
+
+            using var dbContext = new MemberDbContextFactory().CreateDbContext([]);
+
+            Assert.Contains("last_value", dbContext.Database.GetConnectionString());
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(originalCwd);
+            Environment.SetEnvironmentVariable("SYS_DATABASE_CONNECTION_STRING", originalEnvVar);
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
+    [Fact]
     public void CreateDbContext_WhenConnectionStringMissingEverywhere_ThrowsWithoutSecret()
     {
         var originalEnvVar = Environment.GetEnvironmentVariable("SYS_DATABASE_CONNECTION_STRING");

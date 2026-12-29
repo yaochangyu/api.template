@@ -41,6 +41,8 @@ public class MemberDbContextFactory : IDesignTimeDbContextFactory<MemberDbContex
             var localEnvPath = Path.Combine(directory.FullName, "env", "local.env");
             if (File.Exists(localEnvPath))
             {
+                // 與 docker compose --env-file 一致：同一個鍵出現多次時取最後一個
+                string? value = null;
                 foreach (var rawLine in File.ReadAllLines(localEnvPath))
                 {
                     var line = rawLine.Trim();
@@ -58,11 +60,11 @@ public class MemberDbContextFactory : IDesignTimeDbContextFactory<MemberDbContex
                     var key = line[..separatorIndex].Trim();
                     if (string.Equals(key, targetKey, StringComparison.Ordinal))
                     {
-                        return line[(separatorIndex + 1)..];
+                        value = line[(separatorIndex + 1)..];
                     }
                 }
 
-                return null;
+                return value;
             }
 
             directory = directory.Parent;
