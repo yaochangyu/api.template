@@ -39,6 +39,7 @@ step() {
 }
 
 reset_work_dir() {
+    git -C "${WORK_DIR}" checkout -B verify-checks --quiet "${CURRENT_COMMIT}"
     git -C "${WORK_DIR}" reset --hard --quiet "${CURRENT_COMMIT}"
     git -C "${WORK_DIR}" clean -fd --quiet
 }
@@ -435,7 +436,7 @@ WORK_DIR="$(mktemp -d /tmp/verify-checks.XXXXXX)"
 LOG_DIR="$(mktemp -d /tmp/verify-checks-logs.XXXXXX)"
 CURRENT_COMMIT="$(git -C "${REPO_ROOT}" rev-parse HEAD)"
 git clone --quiet "${REPO_ROOT}" "${WORK_DIR}"
-git -C "${WORK_DIR}" checkout --quiet "${CURRENT_COMMIT}"
+git -C "${WORK_DIR}" checkout -B verify-checks --quiet "${CURRENT_COMMIT}"
 
 if [[ ! -x "${WORK_DIR}/scripts/check.sh" ]]; then
     if [[ -f "${REPO_ROOT}/scripts/check.sh" ]]; then
