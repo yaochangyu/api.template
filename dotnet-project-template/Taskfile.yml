@@ -38,7 +38,11 @@ tasks:
       - task: ef-codegen-member
         
   ef-codegen-member:
-    desc: EF Core 反向工程產生 MemberDbContext EF Entities（接既有資料庫時使用）
+#if (USE_POSTGRES)
+    desc: EF Core 反向工程覆寫 Entities 與 MemberDbContext（接既有資料庫時使用）；timestamptz 會產生 DateTime，需自行改回 DateTimeOffset
+#else
+    desc: EF Core 反向工程覆寫 Entities 與 MemberDbContext（接既有資料庫時使用）
+#endif
     dir: "src/be/JobBank1111.Job.DB"
     cmds:
 #if (USE_POSTGRES)
