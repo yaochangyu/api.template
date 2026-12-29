@@ -6,8 +6,8 @@
     "WebAPI",
     "CleanArchitecture"
   ],
-  "identity": "JobBank1111.Api.Template",
-  "name": "JobBank1111 WebAPI Template",
+  "identity": "ApiTemplate.WebAPI",
+  "name": ".NET WebAPI Template",
   "shortName": "api-template",
   "sourceName": "JobBank1111",
   "preferNameDirectory": true,
@@ -72,85 +72,10 @@
         "prefixDigitApp"
       ]
     },
-    "srcBePathForm": {
+    "markdownTitle": {
       "identifier": "replace",
       "pattern": "^(.*)$",
-      "replacement": "src/be/$1"
-    },
-    "slnFileForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.Management.sln"
-    },
-    "webApiCsprojForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.WebAPI.csproj"
-    },
-    "dbCsprojForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.DB.csproj"
-    },
-    "unitCsprojForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.Test.csproj"
-    },
-    "intCsprojForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.IntegrationTest.csproj"
-    },
-    "infraCsprojForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Infrastructure.csproj"
-    },
-    "testingCommonCsprojForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Testing.Common.csproj"
-    },
-    "contractCsprojForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.Contract.csproj"
-    },
-    "infraDirBackslashForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Infrastructure\\"
-    },
-    "testingCommonDirBackslashForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Testing.Common\\"
-    },
-    "webApiDirBackslashForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.WebAPI\\"
-    },
-    "dbDirBackslashForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.DB\\"
-    },
-    "contractDirBackslashForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.Contract\\"
-    },
-    "unitDirBackslashForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.Test\\"
-    },
-    "intDirBackslashForm": {
-      "identifier": "replace",
-      "pattern": "^(.*)$",
-      "replacement": "$1.Job.IntegrationTest\\"
+      "replacement": "# $1\n\n"
     }
   },
   "symbols": {
@@ -202,101 +127,34 @@
       "valueTransform": "toUpperSnake",
       "replaces": "JOB1111"
     },
-    "srcBePath": {
+    "originalName": {
       "type": "derived",
       "valueSource": "name",
-      "valueTransform": "srcBePathForm",
-      "replaces": "src/be/JobBank1111"
+      "valueTransform": "identity",
+      "replaces": "JobBank1111",
+      "onlyIf": [
+        {
+          "after": "src/be/"
+        },
+        {
+          "after": "\\"
+        },
+        {
+          "after": "/"
+        },
+        {
+          "after": ", \""
+        },
+        {
+          "after": "<_TemplateOriginalName>"
+        }
+      ]
     },
-    "slnFile": {
+    "readmeTitle": {
       "type": "derived",
       "valueSource": "name",
-      "valueTransform": "slnFileForm",
-      "replaces": "JobBank1111.Job.Management.sln"
-    },
-    "webApiCsproj": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "webApiCsprojForm",
-      "replaces": "JobBank1111.Job.WebAPI.csproj"
-    },
-    "dbCsproj": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "dbCsprojForm",
-      "replaces": "JobBank1111.Job.DB.csproj"
-    },
-    "unitCsproj": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "unitCsprojForm",
-      "replaces": "JobBank1111.Job.Test.csproj"
-    },
-    "intCsproj": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "intCsprojForm",
-      "replaces": "JobBank1111.Job.IntegrationTest.csproj"
-    },
-    "infraCsproj": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "infraCsprojForm",
-      "replaces": "JobBank1111.Infrastructure.csproj"
-    },
-    "testingCommonCsproj": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "testingCommonCsprojForm",
-      "replaces": "JobBank1111.Testing.Common.csproj"
-    },
-    "contractCsproj": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "contractCsprojForm",
-      "replaces": "JobBank1111.Job.Contract.csproj"
-    },
-    "infraDirBackslash": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "infraDirBackslashForm",
-      "replaces": "JobBank1111.Infrastructure\\"
-    },
-    "testingCommonDirBackslash": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "testingCommonDirBackslashForm",
-      "replaces": "JobBank1111.Testing.Common\\"
-    },
-    "webApiDirBackslash": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "webApiDirBackslashForm",
-      "replaces": "JobBank1111.Job.WebAPI\\"
-    },
-    "dbDirBackslash": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "dbDirBackslashForm",
-      "replaces": "JobBank1111.Job.DB\\"
-    },
-    "contractDirBackslash": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "contractDirBackslashForm",
-      "replaces": "JobBank1111.Job.Contract\\"
-    },
-    "unitDirBackslash": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "unitDirBackslashForm",
-      "replaces": "JobBank1111.Job.Test\\"
-    },
-    "intDirBackslash": {
-      "type": "derived",
-      "valueSource": "name",
-      "valueTransform": "intDirBackslashForm",
-      "replaces": "JobBank1111.Job.IntegrationTest\\"
+      "valueTransform": "markdownTitle",
+      "replaces": "# JobBank1111\n\n"
     },
     "stripConditionPostgres": {
       "type": "generated",
@@ -329,10 +187,18 @@
         {
           "type": "conditional",
           "configuration": {
-            "actionableIf": [ "#if" ],
-            "actionableElse": [ "#else" ],
-            "actionableElseif": [ "#elseif" ],
-            "endif": [ "#endif" ],
+            "actionableIf": [
+              "#if"
+            ],
+            "actionableElse": [
+              "#else"
+            ],
+            "actionableElseif": [
+              "#elseif"
+            ],
+            "endif": [
+              "#endif"
+            ],
             "trim": true,
             "wholeLine": true,
             "evaluator": "C++"
@@ -345,10 +211,18 @@
         {
           "type": "conditional",
           "configuration": {
-            "actionableIf": [ "#if" ],
-            "actionableElse": [ "#else" ],
-            "actionableElseif": [ "#elseif" ],
-            "endif": [ "#endif" ],
+            "actionableIf": [
+              "#if"
+            ],
+            "actionableElse": [
+              "#else"
+            ],
+            "actionableElseif": [
+              "#elseif"
+            ],
+            "endif": [
+              "#endif"
+            ],
             "trim": true,
             "wholeLine": true,
             "evaluator": "C++"
@@ -370,7 +244,10 @@
             "**/TestResults/**",
             "env/local.env",
             "*.user",
-            "*.suo"
+            "*.suo",
+            "env/.template-config.json",
+            ".mcp.json",
+            "**/*.feature.cs"
           ]
         },
         {
@@ -404,5 +281,16 @@
         }
       ]
     }
+  ],
+  "guids": [
+    "072B154D-149F-416C-AC1A-E009FED7706E",
+    "F9C2045E-64DE-417A-BCC7-FE20B982153B",
+    "5BB4C0EB-337D-44F4-BE0A-0694CAF47890",
+    "6F3E9F7A-8956-4888-A901-80ECDF8D0780",
+    "1F8C259E-D601-4CCD-BE0D-C1FBB36A1F62",
+    "9F8A43C9-E365-42E8-B3FA-B217B30C6295",
+    "6478BF0B-92D8-458F-B808-3552B60682EA",
+    "F48CF870-2039-42E2-B4A1-9B0D3F1749FF",
+    "70D7FB0A-9C30-4AD5-A8EE-68B26E351FF9"
   ]
 }
