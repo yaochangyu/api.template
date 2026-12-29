@@ -80,10 +80,11 @@ else
   echo "固定版本（detached HEAD），不更新"
 fi &&
 git -C "$CACHE" rev-parse HEAD &&
-dotnet new install "$CACHE/dotnet-project-template" --force &&
-HELP="$(DOTNET_CLI_UI_LANGUAGE=en dotnet new api-template --help 2>&1)" &&
+OUT="$(DOTNET_CLI_UI_LANGUAGE=en dotnet new install "$CACHE/dotnet-project-template" --force 2>&1)" &&
+printf '%s\n' "$OUT" &&
+case "$OUT" in *"resolve this conflict"*) echo "停下：多個範本套件衝突"; false ;; esac &&
+HELP="$(dotnet new api-template --help 2>&1)" &&
 case "$HELP" in
-  *"resolve this conflict"*) printf '%s\n' "$HELP" | head -n 12; echo "停下：多個範本套件衝突"; false ;;
   *--database*--redis*) echo "範本可用" ;;
   *) echo "停下：範本過舊"; false ;;
 esac
@@ -110,10 +111,11 @@ if (-not (Test-Path -LiteralPath $Cache) -or -not (Get-ChildItem -LiteralPath $C
 }
 if ($ok) {
     git -C $Cache rev-parse HEAD
-    dotnet new install "$Cache/dotnet-project-template" --force
     $env:DOTNET_CLI_UI_LANGUAGE = "en"
+    $out = dotnet new install "$Cache/dotnet-project-template" --force 2>&1 | Out-String
+    $out
     $help = dotnet new api-template --help 2>&1 | Out-String
-    if ($help -match 'resolve this conflict') { $help; "停下：多個範本套件衝突" }
+    if ($out -match 'resolve this conflict') { "停下：多個範本套件衝突" }
     elseif ($help -match '--database' -and $help -match '--redis') { "範本可用" }
     else { "停下：範本過舊" }
 }
