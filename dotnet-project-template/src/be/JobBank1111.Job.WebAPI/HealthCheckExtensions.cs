@@ -2,9 +2,6 @@ using System.Data.Common;
 using System.Text.Json;
 using JobBank1111.Job.DB;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
-#if !USE_POSTGRES
-using Microsoft.Data.SqlClient;
-#endif
 using Microsoft.EntityFrameworkCore;
 #if USE_REDIS
 using Microsoft.Extensions.Caching.Distributed;
@@ -12,6 +9,8 @@ using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 #if USE_POSTGRES
 using Npgsql;
+#else
+using Microsoft.Data.SqlClient;
 #endif
 
 namespace JobBank1111.Job.WebAPI;
