@@ -464,6 +464,42 @@ skill_case("M11-skill-合法引號與多行", True, "",
            front='---\nname: "project-init"\ndescription: >-\n  用法: 建立\nallowed-tools: [Bash, Read]\n---\n')
 
 
+# -- check_agents
+def agents_case(name: str, rc_ok: bool, expect: str, body: str) -> None:
+    """根目錄的 agent；handler、ef-core 只在範本資料夾，local-skill 在根目錄。"""
+    def action(c: Context):
+        root = c.tmp / name / "repo"
+        write(root, {
+            ".claude/skills/local-skill/SKILL.md": "# x\n",
+            "dotnet-project-template/.claude/skills/handler/SKILL.md": "# x\n",
+            "dotnet-project-template/.claude/skills/ef-core/SKILL.md": "# x\n",
+            ".claude/agents/a.md": "# Agent\n\n" + body + "\n",
+        })
+        return c.run([sys.executable, c.scripts / "check_agents.py", root])
+
+    case(name, rc_ok, expect, action)
+
+
+TEMPLATE_SKILL = "../../dotnet-project-template/.claude/skills"
+agents_case("agents-同層與連結的-skill-可用", True, "", (
+    f"## 使用的 Skills\n\n1. **[handler]({TEMPLATE_SKILL}/handler/SKILL.md)**\n- [ef-core]({TEMPLATE_SKILL}/ef-core/SKILL.md)\n"
+    "- local-skill\n"))
+agents_case("agents-一般用字不誤擋", True, "",
+            "檢查 handler 與 src/handler/。使用 dotnet、使用 `docker`。使用 xxx-agent。")
+for label, body, missing in (
+    ("清單打錯名", "## 使用的 Skills\n\n1. **no-such-skill**", "no-such-skill"),
+    ("使用打錯名", "流程：使用 no-such-skill", "no-such-skill"),
+    ("反引號", "## Skills\n\n- `no-such-skill`", "no-such-skill"),
+    ("使用反引號", "使用 `handler`", "handler"),
+    ("小寫標題", "## 相關 skills\n\n- handler", "handler"),
+    ("加號縮排清單", "## Skills\n\n  + handler", "handler"),
+    ("括號編號", "## Skills\n\n1) handler", "handler"),
+    ("內文提到別層的-skill", "檢查時參考 ef-core。", "ef-core"),
+    ("連結失效", f"使用 handler\n[x](./nope/handler/SKILL.md)", "handler"),
+):
+    agents_case(f"agents-{label}-要擋", False, f"提到的 skill 找不到：{missing}", body)
+
+
 # -- check_guides
 def guides_case(name: str, rc_ok: bool, expect: str, mutate=None) -> None:
     def action(c: Context):

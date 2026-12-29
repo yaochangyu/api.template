@@ -11,18 +11,19 @@ import sys
 
 BASES = (".", "dotnet-project-template")
 LINK = re.compile(r"\]\(<?([^)>#\s]*SKILL\.md)")
-# Skills 清單內的項目；清單外只認流程圖的「使用 <名稱>」與已知的 skill 名稱
-ITEM = re.compile(r"^(?:[-*]|\d+\.)?\s*(?:\*\*|\[)?([a-z][a-z0-9-]+)(?![\w-])")
-USE = re.compile(r"使用 ([a-z][a-z0-9-]+)(?![\w-])")
+# Skills 清單內的項目；清單外只認「使用 <名稱>」與已知的 skill 名稱。
+# 不含 - 的名稱（handler、docker）是一般用字：清單外的「使用」只認已知 skill，單獨出現不算
+ITEM = re.compile(r"^(?:\s*(?:[-*+]|\d+[.)])\s+)?[*`\[]*([a-z][a-z0-9-]+)(?![\w-])")
+USE = re.compile(r"使用 [*`]*([a-z][a-z0-9-]+)(?![\w-])")
 
 
 def mentioned(text: str, known: set[str]) -> set[str]:
-    names = {n for n in known if re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", text)}
-    names.update(USE.findall(text))
+    names = {n for n in known if "-" in n and re.search(rf"(?<![\w-]){re.escape(n)}(?![\w-])", text)}
+    names.update(n for n in USE.findall(text) if "-" in n or n in known)
     in_skills = False
     for line in text.splitlines():
         if line.startswith("## "):
-            in_skills = "Skills" in line
+            in_skills = "skills" in line.lower()
         elif in_skills and (m := ITEM.match(line)):
             names.add(m[1])
     # 「使用 xxx-agent」是呼叫 agent，不是 skill

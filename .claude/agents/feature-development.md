@@ -49,27 +49,29 @@ graph TD
 
 ## 使用的 Skills
 
-1. **api-development**
+根目錄叫不到這些 skill；用到時讀連結的 `SKILL.md`。
+
+1. **[api-development](../../dotnet-project-template/.claude/skills/api-development/SKILL.md)**
    - 詢問 API 開發流程（API First / Code First）
    - 協助 OpenAPI 規格管理
    - 產生 Controller 骨架
 
-2. **bdd-testing**
+2. **[bdd-testing](../../dotnet-project-template/.claude/skills/bdd-testing/SKILL.md)**
    - 詢問測試策略
    - 協助撰寫 .feature 檔案
    - 實作測試步驟
 
-3. **handler**
+3. **[handler](../../dotnet-project-template/.claude/skills/handler/SKILL.md)**
    - 提供 Handler 實作範本
    - Result Pattern 指導
    - 業務邏輯實作
 
-4. **repository-design**
+4. **[repository-design](../../dotnet-project-template/.claude/skills/repository-design/SKILL.md)**
    - 分析業務複雜度
    - 建議設計策略
    - 提供 Repository 範本
 
-5. **error-handling**
+5. **[error-handling](../../dotnet-project-template/.claude/skills/error-handling/SKILL.md)**
    - Result Pattern 應用
    - Failure 物件建立
 

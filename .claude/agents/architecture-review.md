@@ -39,10 +39,13 @@ graph TD
 
 ## 使用的 Skills
 
-1. **repository-design** - 檢查 Repository 設計
-2. **error-handling** - 檢查錯誤處理
-3. **middleware** - 檢查中介軟體
-4. **ef-core** - 檢查 EF Core 使用
+根目錄叫不到這些 skill；用到時讀連結的 `SKILL.md`。
+
+1. **[repository-design](../../dotnet-project-template/.claude/skills/repository-design/SKILL.md)** - 檢查 Repository 設計
+2. **[handler](../../dotnet-project-template/.claude/skills/handler/SKILL.md)** - 檢查 Handler
+3. **[error-handling](../../dotnet-project-template/.claude/skills/error-handling/SKILL.md)** - 檢查錯誤處理
+4. **[middleware](../../dotnet-project-template/.claude/skills/middleware/SKILL.md)** - 檢查中介軟體
+5. **[ef-core](../../dotnet-project-template/.claude/skills/ef-core/SKILL.md)** - 檢查 EF Core 使用
 
 ## 檢查項目
 
