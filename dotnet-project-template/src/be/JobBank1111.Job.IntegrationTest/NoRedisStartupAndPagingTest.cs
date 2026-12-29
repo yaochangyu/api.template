@@ -98,7 +98,7 @@ public class NoRedisStartupAndPagingTest : IAsyncLifetime
         var readyJson = JsonNode.Parse(await readyResp.Content.ReadAsStringAsync())!;
         readyJson["checks"]?["redis"].Should().BeNull("無 Redis 組合不應註冊 Redis 健康檢查");
 
-        var email = $"no-redis-{Guid.NewGuid():N}@example.com";
+        var email = $"nr-{Guid.NewGuid():N}@ex.com";
         using var postContent = new StringContent(
             $$"""{"email":"{{email}}","name":"NoRedisUser","age":25}""",
             Encoding.UTF8,
