@@ -19,10 +19,12 @@ public class CacheProviderRedisTest : IAsyncLifetime
 {
     private RedisContainer _redisContainer = null!;
     private string? _originalRedisUrl;
+    private string? _originalCacheExpiration;
 
     public async Task InitializeAsync()
     {
         _originalRedisUrl = Environment.GetEnvironmentVariable(nameof(SYS_REDIS_URL));
+        _originalCacheExpiration = Environment.GetEnvironmentVariable(nameof(DEFAULT_CACHE_EXPIRATION));
         _redisContainer = await TestContainerFactory.CreateRedisContainerAsync();
     }
 
@@ -30,6 +32,7 @@ public class CacheProviderRedisTest : IAsyncLifetime
     {
         // 還原環境變數，避免影響同一 test run 內其他測試（如 BDD 情境）讀到已停掉的容器
         Environment.SetEnvironmentVariable(nameof(SYS_REDIS_URL), _originalRedisUrl);
+        Environment.SetEnvironmentVariable(nameof(DEFAULT_CACHE_EXPIRATION), _originalCacheExpiration);
         await _redisContainer.DisposeAsync();
     }
 

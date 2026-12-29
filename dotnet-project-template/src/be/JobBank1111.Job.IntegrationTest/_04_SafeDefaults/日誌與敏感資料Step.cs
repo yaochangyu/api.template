@@ -147,44 +147,40 @@ public class 日誌與敏感資料Step : Steps
     }
 
     [Then(@"記憶體日誌應包含 EF Core SQL 指令日誌與 Serilog 請求日誌")]
-    public void Then記憶體日誌應包含Sql與請求日誌()
+    public async Task Then記憶體日誌應包含Sql與請求日誌()
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
-        sink.Events.Any(e =>
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(SinkKey).WaitForRequestLogAsync();
+        events.Any(e =>
             e.Properties.TryGetValue("SourceContext", out var sc)
             && sc.ToString().Contains("Microsoft.EntityFrameworkCore.Database.Command", StringComparison.Ordinal)
             && e.RenderMessage().Contains("Executed DbCommand", StringComparison.Ordinal))
             .Should().BeTrue("應收到 EF Core SQL 指令日誌，避免因最低等級過濾造成假綠");
 
-        sink.Events.Any(e =>
-            e.Properties.TryGetValue("SourceContext", out var sc)
-            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal))
+        events.Any(InMemoryLogSink.IsRequestLog)
             .Should().BeTrue("應收到 Serilog 請求日誌");
     }
 
     [Then(@"記憶體日誌應包含 Serilog 請求日誌")]
-    public void Then記憶體日誌應包含Serilog請求日誌()
+    public async Task Then記憶體日誌應包含Serilog請求日誌()
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
-        sink.Events.Any(e =>
-            e.Properties.TryGetValue("SourceContext", out var sc)
-            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal))
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(SinkKey).WaitForRequestLogAsync();
+        events.Any(InMemoryLogSink.IsRequestLog)
             .Should().BeTrue("應收到 Serilog 請求日誌");
     }
 
     [Then(@"記憶體日誌至少應有 (\d+) 筆記錄")]
-    public void Then記憶體日誌至少應有筆記錄(int minCount)
+    public async Task Then記憶體日誌至少應有筆記錄(int minCount)
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
-        sink.Events.Count.Should().BeGreaterThanOrEqualTo(minCount);
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(SinkKey).WaitForRequestLogAsync();
+        events.Count.Should().BeGreaterThanOrEqualTo(minCount);
     }
 
     [Then(@"記憶體日誌中 (.*) 等級記錄應恰好有 (\d+) 筆")]
-    public void Then記憶體日誌中指定等級記錄應恰好有筆(string levelName, int expectedCount)
+    public async Task Then記憶體日誌中指定等級記錄應恰好有筆(string levelName, int expectedCount)
     {
         var level = Enum.Parse<LogEventLevel>(levelName, ignoreCase: true);
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
-        var matched = sink.Events
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(SinkKey).WaitForRequestLogAsync();
+        var matched = events
             .Where(e => e.Level == level && !IsFrameworkHttpsRedirectWarning(e))
             .ToList();
         matched.Count.Should().Be(
@@ -193,10 +189,10 @@ public class 日誌與敏感資料Step : Steps
     }
 
     [Then(@"該筆 Warning 日誌應包含 ""(.*)""")]
-    public void Then該筆Warning日誌應包含(string expected)
+    public async Task Then該筆Warning日誌應包含(string expected)
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
-        var warning = sink.Events.Single(e => e.Level == LogEventLevel.Warning && !IsFrameworkHttpsRedirectWarning(e));
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(SinkKey).WaitForRequestLogAsync();
+        var warning = events.Single(e => e.Level == LogEventLevel.Warning && !IsFrameworkHttpsRedirectWarning(e));
         InMemoryLogSink.FormatEventText(warning).Should().Contain(expected);
     }
 
@@ -208,10 +204,10 @@ public class 日誌與敏感資料Step : Steps
     }
 
     [Then(@"所有記憶體日誌（含例外與屬性）不應包含 ""(.*)""")]
-    public void Then所有記憶體日誌不應包含(string forbidden)
+    public async Task Then所有記憶體日誌不應包含(string forbidden)
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(SinkKey);
-        foreach (var logEvent in sink.Events)
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(SinkKey).WaitForRequestLogAsync();
+        foreach (var logEvent in events)
         {
             var fullText = InMemoryLogSink.FormatEventText(logEvent);
             fullText.Should().NotContain(forbidden, $"日誌等級 {logEvent.Level} 洩漏了敏感資料：{forbidden}");

@@ -203,48 +203,43 @@ public class 正式環境預設值Step : Steps
     }
 
     [Then(@"正式環境記憶體日誌應包含 EF Core SQL 指令日誌與 Serilog 請求日誌")]
-    public void Then正式環境記憶體日誌應包含Sql與請求日誌()
+    public async Task Then正式環境記憶體日誌應包含Sql與請求日誌()
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey);
-        sink.Events.Any(e =>
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey).WaitForRequestLogAsync();
+        events.Any(e =>
             e.Properties.TryGetValue("SourceContext", out var sc)
             && sc.ToString().Contains("Microsoft.EntityFrameworkCore.Database.Command", StringComparison.Ordinal)
             && e.RenderMessage().Contains("Executed DbCommand", StringComparison.Ordinal))
             .Should().BeTrue("應收到 EF Core SQL 指令日誌，避免因最低等級過濾造成假綠");
 
-        sink.Events.Any(e =>
-            e.Properties.TryGetValue("SourceContext", out var sc)
-            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal))
+        events.Any(InMemoryLogSink.IsRequestLog)
             .Should().BeTrue("應收到 Serilog 請求日誌");
     }
 
     [Then(@"正式環境記憶體日誌應包含 Serilog 請求日誌")]
-    public void Then正式環境記憶體日誌應包含Serilog請求日誌()
+    public async Task Then正式環境記憶體日誌應包含Serilog請求日誌()
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey);
-        sink.Events.Any(e =>
-            e.Properties.TryGetValue("SourceContext", out var sc)
-            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal))
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey).WaitForRequestLogAsync();
+        events.Any(InMemoryLogSink.IsRequestLog)
             .Should().BeTrue("應收到 Serilog 請求日誌");
     }
 
     [Then(@"正式環境記憶體日誌應包含 TraceId 為 ""(.*)"" 且狀態碼為 (\d+) 的 Serilog 請求日誌")]
-    public void Then正式環境記憶體日誌應包含TraceId與狀態碼的Serilog請求日誌(string traceId, int statusCode)
+    public async Task Then正式環境記憶體日誌應包含TraceId與狀態碼的Serilog請求日誌(string traceId, int statusCode)
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey);
-        sink.Events.Any(e =>
-            e.Properties.TryGetValue("SourceContext", out var sc)
-            && sc.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal)
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey).WaitForRequestLogAsync();
+        events.Any(e =>
+            InMemoryLogSink.IsRequestLog(e)
             && InMemoryLogSink.FormatEventText(e).Contains(traceId, StringComparison.Ordinal)
             && InMemoryLogSink.FormatEventText(e).Contains(statusCode.ToString(), StringComparison.Ordinal))
             .Should().BeTrue($"應收到 TraceId={traceId} 且狀態碼 {statusCode} 的 Serilog 請求日誌");
     }
 
     [Then(@"正式環境記憶體日誌中 Error 等級記錄應包含 ""(.*)""")]
-    public void Then正式環境記憶體日誌中Error等級記錄應包含(string expected)
+    public async Task Then正式環境記憶體日誌中Error等級記錄應包含(string expected)
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey);
-        sink.Events.Any(e =>
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey).WaitForRequestLogAsync();
+        events.Any(e =>
             e.Level == Serilog.Events.LogEventLevel.Error
             && InMemoryLogSink.FormatEventText(e).Contains(expected, StringComparison.Ordinal))
             .Should().BeTrue($"Error 日誌應包含 {expected}");
@@ -279,10 +274,10 @@ public class 正式環境預設值Step : Steps
     }
 
     [Then(@"正式環境記憶體日誌不應包含 ""(.*)""")]
-    public void Then正式環境記憶體日誌不應包含(string forbidden)
+    public async Task Then正式環境記憶體日誌不應包含(string forbidden)
     {
-        var sink = this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey);
-        foreach (var logEvent in sink.Events)
+        var events = await this.ScenarioContext.Get<InMemoryLogSink>(ProdSinkKey).WaitForRequestLogAsync();
+        foreach (var logEvent in events)
         {
             InMemoryLogSink.FormatEventText(logEvent).Should().NotContain(forbidden);
         }

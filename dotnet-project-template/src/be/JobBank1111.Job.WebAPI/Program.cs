@@ -77,7 +77,9 @@ try
                                 retainedFileCountLimit: 31,
                                 fileSizeLimitBytes: 100 * 1024 * 1024,
                                 rollOnFileSizeLimit: true);
-                        }
+                        },
+            // 每個主機用自己的 logger，不寫回靜態 Log.Logger，避免同一行程的多個主機互相覆蓋或關閉
+            preserveStaticLogger: true
         );
 
     // 確定物件都有設定 DI Container
@@ -119,6 +121,8 @@ try
     app.UseMiddleware<MeasurementMiddleware>();
     app.UseSerilogRequestLogging(options =>
     {
+        // 未指定時會寫到靜態 Log.Logger，必須指向本主機的 logger
+        options.Logger = app.Services.GetRequiredService<Serilog.ILogger>();
         options.GetLevel = (_, _, ex) =>
             ex != null ? LogEventLevel.Error : LogEventLevel.Information;
         options.EnrichDiagnosticContext = (diagnosticContext, httpContext) =>

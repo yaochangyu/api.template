@@ -23,10 +23,11 @@ public class MemoryCacheStartupAndPagingTest : IAsyncLifetime
     private string? _originalDbConn;
     private string? _originalExternalApi;
     private bool _setDbConn;
-    private bool _setExternalApi;
 
     public async Task InitializeAsync()
     {
+        // SetEnvironmentVariables 會覆寫 EXTERNAL_API，要先記下原值
+        _originalExternalApi = Environment.GetEnvironmentVariable(nameof(EXTERNAL_API));
         TestAssistant.SetEnvironmentVariables();
 
         if (string.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING))))
@@ -50,12 +51,10 @@ public class MemoryCacheStartupAndPagingTest : IAsyncLifetime
 
         if (string.Equals(Environment.GetEnvironmentVariable(nameof(EXTERNAL_API)), "http://localhost:5000/api", StringComparison.Ordinal))
         {
-            _originalExternalApi = Environment.GetEnvironmentVariable(nameof(EXTERNAL_API));
             var mockServerContainer = await TestContainerFactory.CreateMockServerContainerAsync();
             _ownedContainers.Add(mockServerContainer);
             TestAssistant.SetExternalConnectionEnvironmentVariable(
                 TestContainerFactory.GetMockServerConnection(mockServerContainer));
-            _setExternalApi = true;
         }
     }
 
@@ -66,10 +65,7 @@ public class MemoryCacheStartupAndPagingTest : IAsyncLifetime
             Environment.SetEnvironmentVariable(nameof(SYS_DATABASE_CONNECTION_STRING), _originalDbConn);
         }
 
-        if (_setExternalApi)
-        {
-            Environment.SetEnvironmentVariable(nameof(EXTERNAL_API), _originalExternalApi);
-        }
+        Environment.SetEnvironmentVariable(nameof(EXTERNAL_API), _originalExternalApi);
 
         for (var i = _ownedContainers.Count - 1; i >= 0; i--)
         {

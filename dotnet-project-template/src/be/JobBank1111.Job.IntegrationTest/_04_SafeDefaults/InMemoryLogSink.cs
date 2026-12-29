@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Text;
 using Serilog.Core;
 using Serilog.Events;
@@ -12,7 +13,38 @@ public sealed class InMemoryLogSink : ILogEventSink
 {
     private readonly ConcurrentQueue<LogEvent> _events = new();
 
+    private static readonly TimeSpan RequestLogTimeout = TimeSpan.FromSeconds(10);
+
     public IReadOnlyList<LogEvent> Events => _events.ToArray();
+
+    /// <summary>
+    /// 等到 Serilog 請求日誌寫入後回傳全部日誌；回應可能早於請求日誌，
+    /// 斷言前（尤其是「不應包含」）一律用這個方法取日誌。
+    /// </summary>
+    public async Task<IReadOnlyList<LogEvent>> WaitForRequestLogAsync()
+    {
+        var stopwatch = Stopwatch.StartNew();
+        while (true)
+        {
+            var events = Events;
+            if (events.Any(IsRequestLog))
+            {
+                return events;
+            }
+
+            if (stopwatch.Elapsed > RequestLogTimeout)
+            {
+                throw new TimeoutException(
+                    $"{RequestLogTimeout.TotalSeconds} 秒內沒有收到 Serilog 請求日誌，目前共 {events.Count} 筆日誌");
+            }
+
+            await Task.Delay(10);
+        }
+    }
+
+    public static bool IsRequestLog(LogEvent logEvent) =>
+        logEvent.Properties.TryGetValue("SourceContext", out var source)
+        && source.ToString().Contains("Serilog.AspNetCore.RequestLoggingMiddleware", StringComparison.Ordinal);
 
     public void Emit(LogEvent logEvent)
     {
