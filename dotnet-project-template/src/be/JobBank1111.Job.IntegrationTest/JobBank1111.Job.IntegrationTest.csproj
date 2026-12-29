@@ -39,7 +39,7 @@
     </ItemGroup>
 
     <ItemGroup>
-      <None Update="DB\Scripts\NewFile1.txt">
+      <None Update="DB\Scripts\*.sql">
         <CopyToOutputDirectory>Always</CopyToOutputDirectory>
       </None>
     </ItemGroup>

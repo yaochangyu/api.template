@@ -52,8 +52,8 @@ public static class DbContextExtensions
             await dbConnection.OpenAsync();
         }
 
-        //讀取資料夾的所有 sql 檔案，並執行
-        var sqlFiles = Directory.GetFiles("DB/Scripts", "*.sql");
+        //讀取資料夾的所有 sql 檔案，並執行；沒有任何種子資料時資料夾不存在
+        var sqlFiles = Directory.Exists("DB/Scripts") ? Directory.GetFiles("DB/Scripts", "*.sql") : [];
 
         foreach (var sqlFile in sqlFiles)
         {
