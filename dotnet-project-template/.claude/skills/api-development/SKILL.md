@@ -75,6 +75,46 @@ public class RenameMemberRequest
 - `[ApiController]` 加資料標註即可：失敗時由 `Program.cs` 的 `InvalidModelStateResponseFactory` 回 400 `ValidationError`。
 - 更複雜的規則可用 FluentValidation（套件已參考，目前沒有任何 validator，需自行註冊）。
 
+### API First 的寫法
+
+限制寫在 `doc/openapi.yml` 的請求 schema，再執行 `task codegen-api-server` 與 `task codegen-api-client`；產生的類別上不手補屬性。實例：`InsertMemberRequest`。
+
+- 必填字串：列入 `required`、不寫 `nullable: true`，並加 `minLength: 1`。有 `nullable: true` 就不會產生 `[Required]`；少了 `minLength` 會產生 `[Required(AllowEmptyStrings = true)]`，空字串與純空白會通過。
+- 字串格式：用 `pattern`，頭尾加 `^`、`$`。`format: email` 只是說明，不會產生檢查；`pattern` 不檢查空字串，仍要靠 `minLength`。
+- 必填數值：`required` 不會產生檢查，缺欄位會綁成 0。0 不是合法值時用 `minimum: 1` 擋下，例如 `age`。
+- 必填數值而 0 合法：規格寫 `required` 與 `minimum: 0`，再把該欄位設為 JSON 必填，否則缺欄位會被當成 0 收下。
+
+以 `age` 改為允許 0 為例，在 WebAPI 專案新增：
+
+```csharp
+using System.Text.Json.Serialization.Metadata;
+
+namespace JobBank1111.Job.WebAPI;
+
+public static class JsonRequiredProperties
+{
+    public static void Apply(JsonTypeInfo typeInfo)
+    {
+        if (typeInfo.Type == typeof(Contract.InsertMemberRequest))
+        {
+            typeInfo.Properties.Single(p => p.Name == "age").IsRequired = true;
+        }
+    }
+}
+```
+
+在 `Program.cs` 的 `AddJsonOptions` 內，`JsonSerializeFactory.Apply(...)` 之後加上：
+
+```csharp
+options.JsonSerializerOptions.TypeInfoResolver =
+    new System.Text.Json.Serialization.Metadata.DefaultJsonTypeInfoResolver
+    {
+        Modifiers = { JsonRequiredProperties.Apply }
+    };
+```
+
+缺欄位時一樣回 400 `ValidationError`。Code First 的請求類別是手寫的，直接在屬性加 `[System.Text.Json.Serialization.JsonRequired]`。
+
 ## 分頁端點
 
 用 [PagingHeaders.cs](../../../src/be/JobBank1111.Job.WebAPI/PagingHeaders.cs)，不另外解析：
