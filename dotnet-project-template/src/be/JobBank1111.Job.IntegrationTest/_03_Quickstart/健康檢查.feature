@@ -50,3 +50,13 @@ Feature: 健康檢查
         Then 預期回應內容不包含 "127.0.0.1"
         Then 預期回應內容不包含 "SecretDbName"
         Then 預期回應內容不包含 "Exception"
+
+    Scenario: 資料庫連線逾時後不殘留連線也沒有未觀察的例外
+        Given 開始收集未觀察的資料庫例外
+        Given 測試伺服器連向不回應的資料庫位址
+        When 調用端發送 "GET" 請求至 "health/ready"
+        When 調用端發送 "GET" 請求至 "health/ready"
+        When 調用端發送 "GET" 請求至 "health/ready"
+        Then 預期得到 HttpStatusCode 為 "503"
+        Then 預期不回應的資料庫位址在 "2" 秒內沒有殘留連線
+        Then 預期沒有未觀察的資料庫例外

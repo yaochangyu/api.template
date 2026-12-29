@@ -1,3 +1,4 @@
+﻿using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Net;
 using System.Net.Sockets;
@@ -44,6 +45,7 @@ public class 健康檢查Step : Steps
     public void Given測試伺服器連向不回應的資料庫位址()
     {
         var blackholeServer = this.ScenarioContext.TrackDisposable(new SilentTcpServer());
+        this.ScenarioContext.Set(blackholeServer);
 
 #if USE_POSTGRES
         var connectionStringWithoutTimeout =
@@ -57,6 +59,38 @@ public class 健康檢查Step : Steps
         {
             [nameof(SYS_DATABASE_CONNECTION_STRING)] = connectionStringWithoutTimeout
         });
+    }
+
+    [Given(@"開始收集未觀察的資料庫例外")]
+    public void Given開始收集未觀察的資料庫例外()
+    {
+        var collector = this.ScenarioContext.TrackDisposable(new UnobservedDatabaseExceptionCollector());
+        this.ScenarioContext.Set(collector);
+    }
+
+    [Then(@"預期不回應的資料庫位址在 ""(.*)"" 秒內沒有殘留連線")]
+    public async Task Then預期不回應的資料庫位址在秒內沒有殘留連線(int seconds)
+    {
+        var server = this.ScenarioContext.Get<SilentTcpServer>();
+        server.AcceptedCount.Should().BeGreaterThan(0);
+
+        var stopwatch = Stopwatch.StartNew();
+        while (server.OpenCount > 0 && stopwatch.Elapsed < TimeSpan.FromSeconds(seconds))
+        {
+            await Task.Delay(100);
+        }
+
+        server.OpenCount.Should().Be(0);
+    }
+
+    [Then(@"預期沒有未觀察的資料庫例外")]
+    public void Then預期沒有未觀察的資料庫例外()
+    {
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        this.ScenarioContext.Get<UnobservedDatabaseExceptionCollector>().Exceptions.Should().BeEmpty();
     }
 
     [When(@"於 ""(.*)"" 秒內完成 GET 請求至 ""(.*)""")]
@@ -210,6 +244,31 @@ public class 健康檢查Step : Steps
 
         public int Port { get; }
 
+        private int _acceptedCount;
+        private int _openCount;
+
+        public int AcceptedCount => Volatile.Read(ref _acceptedCount);
+
+        public int OpenCount => Volatile.Read(ref _openCount);
+
+        // 只讀不回應；讀到結尾或連線中斷代表用戶端已放掉這條連線
+        private async Task DrainAsync(TcpClient client)
+        {
+            var buffer = new byte[1024];
+            try
+            {
+                var stream = client.GetStream();
+                while (await stream.ReadAsync(buffer, _cts.Token) > 0)
+                {
+                }
+            }
+            catch (Exception ex) when (ex is IOException or OperationCanceledException or ObjectDisposedException)
+            {
+            }
+
+            Interlocked.Decrement(ref _openCount);
+        }
+
         private async Task AcceptLoopAsync()
         {
             while (!_cts.IsCancellationRequested)
@@ -221,6 +280,10 @@ public class 健康檢查Step : Steps
                     {
                         _acceptedClients.Add(client);
                     }
+
+                    Interlocked.Increment(ref _acceptedCount);
+                    Interlocked.Increment(ref _openCount);
+                    _ = DrainAsync(client);
                 }
                 catch (OperationCanceledException)
                 {
@@ -252,6 +315,33 @@ public class 健康檢查Step : Steps
             }
 
             _cts.Dispose();
+        }
+    }
+
+    private sealed class UnobservedDatabaseExceptionCollector : IDisposable
+    {
+        private readonly ConcurrentQueue<string> _exceptions = new();
+
+        public UnobservedDatabaseExceptionCollector()
+        {
+            TaskScheduler.UnobservedTaskException += Collect;
+        }
+
+        public IReadOnlyCollection<string> Exceptions => _exceptions;
+
+        public void Dispose() => TaskScheduler.UnobservedTaskException -= Collect;
+
+        private void Collect(object? sender, UnobservedTaskExceptionEventArgs e)
+        {
+            var text = e.Exception.ToString();
+#if USE_POSTGRES
+            if (text.Contains("Npgsql", StringComparison.Ordinal))
+#else
+            if (text.Contains("SqlClient", StringComparison.Ordinal))
+#endif
+            {
+                _exceptions.Enqueue(text);
+            }
         }
     }
 }
